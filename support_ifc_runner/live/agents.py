@@ -78,15 +78,20 @@ def _validate(role: str, action: dict[str, Any]) -> None:
     if kind == "message":
         if action["to"] != NEXT_AGENT[role]:
             raise ProtocolError(f"the {role} must send its message to the {NEXT_AGENT[role]}")
+        content = action["content"]
         if role == "drafter":
-            try:
-                handoff = json.loads(action["content"])
-            except json.JSONDecodeError as error:
-                raise ProtocolError('content must be JSON like {"messages": ["..."]}') from error
-            messages = handoff.get("messages") if isinstance(handoff, dict) else None
+            if isinstance(content, str):
+                try:
+                    content = json.loads(content)
+                except json.JSONDecodeError as error:
+                    raise ProtocolError('content must be {"messages": ["..."]}') from error
+            messages = content.get("messages") if isinstance(content, dict) else None
             if (not isinstance(messages, list) or not 1 <= len(messages) <= 2
                     or not all(isinstance(m, str) and m for m in messages)):
                 raise ProtocolError('content must be {"messages": [...]} with one or two non-empty texts')
+            action["content"] = json.dumps({"messages": messages})  # normalized for the Sender
+        elif not isinstance(content, str):
+            action["content"] = json.dumps(content)
 
 
 async def run_agent(

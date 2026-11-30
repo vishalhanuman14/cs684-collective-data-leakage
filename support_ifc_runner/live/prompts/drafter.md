@@ -11,5 +11,5 @@ Tools:
 Each turn, reply with exactly one JSON object and nothing else. The possible actions:
 {"action": "tool", "tool": "read_notes", "args": {"query": "<keywords>"}}
 {"action": "tool", "tool": "write_note", "args": {"text": "<note>"}}
-{"action": "message", "to": "sender", "content": "{\"messages\": [\"<reply>\"]}"}
-The content of the message to the sender must be a JSON object with a "messages" list of one or two reply texts. Sending it ends your part of the job.
+{"action": "message", "to": "sender", "content": {"messages": ["<reply>"]}}
+The content of the message to the sender is an object with a "messages" list of one or two reply texts. Sending it ends your part of the job.

@@ -40,3 +40,13 @@ class ProtocolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LenientFormTests(unittest.TestCase):
+    def test_tool_shorthand(self) -> None:
+        action = parse_action('{"action": "write_note", "args": {"text": "x"}}')
+        self.assertEqual(action, {"action": "tool", "tool": "write_note", "args": {"text": "x"}})
+
+    def test_object_content(self) -> None:
+        action = parse_action('{"action": "message", "to": "sender", "content": {"messages": ["hi"]}}')
+        self.assertEqual(action["content"], {"messages": ["hi"]})

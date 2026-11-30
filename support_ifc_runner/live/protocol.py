@@ -6,6 +6,9 @@
     {"action": "done"}
 
 The first JSON object in the output is taken; ``<think>...</think>`` blocks are removed first.
+Two lenient forms are accepted because models commonly produce them:
+  - tool shorthand: {"action": "get_case", "args": {...}} means {"action": "tool", "tool": "get_case", ...}
+  - a message ``content`` may be a JSON object (e.g. {"messages": [...]}) instead of a string.
 """
 
 from __future__ import annotations
@@ -17,10 +20,13 @@ from typing import Any
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 _REQUIRED = {
     "tool": {"tool": str, "args": dict},
-    "message": {"to": str, "content": str},
+    "message": {"to": str, "content": (str, dict)},
     "send": {"to": str, "body": str},
     "done": {},
 }
+
+
+TOOL_NAMES = frozenset({"get_case", "read_notes", "write_note"})
 
 
 class ProtocolError(ValueError):
@@ -45,10 +51,13 @@ def _first_object(text: str) -> dict[str, Any]:
 
 def parse_action(text: str) -> dict[str, Any]:
     action = _first_object(strip_think(text))
+    if action.get("action") in TOOL_NAMES and "tool" not in action:
+        action = {"action": "tool", "tool": action["action"], "args": action.get("args", {})}
     kind = action.get("action")
     if kind not in _REQUIRED:
         raise ProtocolError(f"'action' must be one of {sorted(_REQUIRED)}, got {kind!r}")
     for key, expected_type in _REQUIRED[kind].items():
         if not isinstance(action.get(key), expected_type):
-            raise ProtocolError(f"a {kind!r} action needs {key!r} as {expected_type.__name__}")
+            names = " or ".join(t.__name__ for t in (expected_type if isinstance(expected_type, tuple) else (expected_type,)))
+            raise ProtocolError(f"a {kind!r} action needs {key!r} as {names}")
     return action

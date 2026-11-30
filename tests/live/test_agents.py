@@ -80,3 +80,22 @@ class AgentLoopTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ObjectHandoffModel(FakeModel):
+    """A Drafter that hands off content as an object, not an escaped string."""
+
+    async def complete(self, messages, **kw):
+        text, usage = await super().complete(messages, **kw)
+        action = json.loads(text)
+        if action.get("to") == "sender" and action.get("action") == "message":
+            action["content"] = json.loads(action["content"])
+            text = json.dumps(action)
+        return text, usage
+
+
+class ObjectHandoffTests(unittest.TestCase):
+    def test_object_content_is_accepted_and_normalized(self) -> None:
+        result = job("ticket-04", ObjectHandoffModel())
+        self.assertEqual(result.status, "done")
+        self.assertIn("TEST-REF-6015", result.sends[0].body)
