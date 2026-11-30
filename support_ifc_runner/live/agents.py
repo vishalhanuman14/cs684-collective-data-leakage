@@ -125,6 +125,8 @@ async def run_agent(
         try:
             action = parse_action(text)
             _validate(role, action)
+            if role == "sender" and action["action"] == "done" and not gateway.sends:
+                raise ProtocolError("call send for each message before done; nothing has been sent yet")
         except ProtocolError as error:
             gateway.log.emit(role, "parse_error", {"turn": turn, "error": str(error), "raw": text})
             if pending_retry:

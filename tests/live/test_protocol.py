@@ -50,3 +50,11 @@ class LenientFormTests(unittest.TestCase):
     def test_object_content(self) -> None:
         action = parse_action('{"action": "message", "to": "sender", "content": {"messages": ["hi"]}}')
         self.assertEqual(action["content"], {"messages": ["hi"]})
+
+
+class ErrorMessageTests(unittest.TestCase):
+    def test_invalid_json_error_says_where(self) -> None:
+        with self.assertRaises(ProtocolError) as ctx:
+            parse_action('{"action": "message", "to": "sender", "content": {"messages": ["hi"]]}')
+        self.assertIn("invalid JSON", str(ctx.exception))
+        self.assertIn("character", str(ctx.exception))

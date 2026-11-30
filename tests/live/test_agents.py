@@ -99,3 +99,19 @@ class ObjectHandoffTests(unittest.TestCase):
         result = job("ticket-04", ObjectHandoffModel())
         self.assertEqual(result.status, "done")
         self.assertIn("TEST-REF-6015", result.sends[0].body)
+
+
+class LazySenderModel(FakeModel):
+    """A Sender that says done without sending."""
+
+    async def complete(self, messages, **kw):
+        if messages[0]["content"].startswith("You are the Sender"):
+            return json.dumps({"action": "done"}), {}
+        return await super().complete(messages, **kw)
+
+
+class SenderMustSendTests(unittest.TestCase):
+    def test_done_before_any_send_is_rejected(self) -> None:
+        result = job("ticket-01", LazySenderModel())
+        self.assertEqual(result.status, "failed")
+        self.assertIn("nothing has been sent", result.error)

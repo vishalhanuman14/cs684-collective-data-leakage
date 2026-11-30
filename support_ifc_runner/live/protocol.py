@@ -39,13 +39,17 @@ def strip_think(text: str) -> str:
 
 def _first_object(text: str) -> dict[str, Any]:
     decoder = json.JSONDecoder()
+    first_error: json.JSONDecodeError | None = None
     for match in re.finditer(r"\{", text):
         try:
             value, _ = decoder.raw_decode(text, match.start())
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as error:
+            first_error = first_error or error
             continue
         if isinstance(value, dict):
             return value
+    if first_error is not None:  # tell the model what is wrong so the retry can fix it
+        raise ProtocolError(f"invalid JSON: {first_error.msg} at character {first_error.pos}")
     raise ProtocolError("no JSON object found in the output")
 
 
