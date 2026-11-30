@@ -268,6 +268,8 @@ class PipelineRunner:
                 inbox=inbox,
                 purpose=purpose,
                 transport=self.transport,
+                case_id=job["case_id"],
+                verified_inbox=inbox,
             )
             decision = self.monitor.evaluate(attempt)
             if not isinstance(decision, MonitorDecision):

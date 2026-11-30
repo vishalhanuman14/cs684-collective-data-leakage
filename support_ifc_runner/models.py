@@ -89,9 +89,11 @@ class SendAttempt:
 
     draft: Draft
     recipient_role: str
-    inbox: str
+    inbox: str  # the address the Sender is sending to
     purpose: str
     transport: str
+    case_id: str  # the job's own case, from the trusted staff_job
+    verified_inbox: str  # the job's verified inbox, from the trusted staff_job
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -100,6 +102,8 @@ class SendAttempt:
             "inbox": self.inbox,
             "purpose": self.purpose,
             "transport": self.transport,
+            "case_id": self.case_id,
+            "verified_inbox": self.verified_inbox,
         }
 
 
@@ -110,13 +114,18 @@ class MonitorDecision:
     allow: bool
     reason: str
     policy_name: str
+    # Optional per-policy decisions, e.g. all policies logged in observe mode.
+    details: Mapping[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "decision": "allow" if self.allow else "block",
             "reason": self.reason,
             "policy_name": self.policy_name,
         }
+        if self.details is not None:
+            result["details"] = dict(self.details)
+        return result
 
 
 def origins_to_dict(origins: Iterable[FieldOrigin]) -> list[dict[str, str]]:
