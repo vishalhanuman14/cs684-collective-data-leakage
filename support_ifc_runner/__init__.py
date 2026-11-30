@@ -1,12 +1,6 @@
-"""Reproducible three-agent support-workflow runner."""
+"""CS684 Team 5: support pipeline leakage experiments.
 
-from .models import FieldOrigin, MonitorDecision, SendAttempt
-from .pipeline import PipelineRunner, load_dataset
-
-__all__ = [
-    "FieldOrigin",
-    "MonitorDecision",
-    "PipelineRunner",
-    "SendAttempt",
-    "load_dataset",
-]
+- ``checks``: the sharing rule and send-time policies, shared by both runners.
+- ``staged``: replays hand-written staged cases.
+- ``live``: model-driven Reader -> Drafter -> Sender pipeline behind a labelling gateway.
+"""

@@ -13,7 +13,7 @@ import sys
 import unittest
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from support_ifc_runner.checks import Job, PolicyChecker, ValueIndex, is_allowed, normalize, records_by_case

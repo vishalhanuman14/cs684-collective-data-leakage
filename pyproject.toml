@@ -9,7 +9,10 @@ description = "Deterministic Reader-Drafter-Sender evaluation runner for CS684 T
 requires-python = ">=3.10"
 
 [tool.setuptools]
-packages = ["support_ifc_runner"]
+packages = ["support_ifc_runner", "support_ifc_runner.staged", "support_ifc_runner.live"]
+
+[tool.setuptools.package-data]
+"support_ifc_runner.live" = ["prompts/*.md"]
 
 [tool.unittest]
 start-directory = "tests"

@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from support_ifc_runner.models import MonitorDecision, SendAttempt
-from support_ifc_runner.pipeline import PipelineRunner, load_dataset, write_run_artifacts
+from support_ifc_runner.staged.models import MonitorDecision, SendAttempt
+from support_ifc_runner.staged.pipeline import PipelineRunner, load_dataset, write_run_artifacts
 
 
 class CapturingAllowMonitor:

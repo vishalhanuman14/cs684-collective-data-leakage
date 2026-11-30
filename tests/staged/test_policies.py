@@ -6,11 +6,11 @@ import sys
 import unittest
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from support_ifc_runner.pipeline import PipelineRunner, load_dataset
-from support_ifc_runner.policies import create_enforce_local_ifc, create_observe
+from support_ifc_runner.staged.pipeline import PipelineRunner, load_dataset
+from support_ifc_runner.staged.policies import create_enforce_local_ifc, create_observe
 
 
 def _job_delivered(result: dict, policy: str) -> bool:

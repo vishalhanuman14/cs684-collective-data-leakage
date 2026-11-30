@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--monitor",
-        default="support_ifc_runner.monitors:create_allow_all",
+        default="support_ifc_runner.staged.monitors:create_allow_all",
         help="Factory in module_name:factory_name form; factory receives sharing_policy",
     )
     parser.add_argument("--case", action="append", default=[], help="Staged case id to run; repeat to select several")

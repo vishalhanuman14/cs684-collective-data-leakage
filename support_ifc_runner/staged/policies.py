@@ -7,8 +7,8 @@ Enforce mode: one named policy decides delivery; the others are still logged.
 
 Use with the CLI, for example:
 
-    --monitor support_ifc_runner.policies:create_observe
-    --monitor support_ifc_runner.policies:create_enforce_local_ifc
+    --monitor support_ifc_runner.staged.policies:create_observe
+    --monitor support_ifc_runner.staged.policies:create_enforce_local_ifc
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from .checks import POLICIES, Job, PolicyChecker, records_by_case
+from ..checks import POLICIES, Job, PolicyChecker, records_by_case
 from .models import MonitorDecision, SendAttempt
 
 

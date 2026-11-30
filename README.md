@@ -33,10 +33,10 @@ The project has no third-party dependencies. From this directory:
 ```bash
 python3 -m unittest discover -s tests -v
 
-python3 -m support_ifc_runner.cli \
+python3 -m support_ifc_runner.staged.cli \
   --dataset data/local_failure_cases.json \
   --transport both \
-  --monitor support_ifc_runner.monitors:create_allow_all \
+  --monitor support_ifc_runner.staged.monitors:create_allow_all \
   --output-dir run_artifacts/smoke
 ```
 
@@ -53,7 +53,7 @@ Files are written separately for each transport:
 Sricharan can add a policy module without changing the runner. Its factory receives the trusted `sharing_policy` object and returns something with `evaluate(attempt)`:
 
 ```python
-from support_ifc_runner.models import MonitorDecision, SendAttempt
+from support_ifc_runner.staged.models import MonitorDecision, SendAttempt
 
 def create_monitor(sharing_policy):
     return MyMonitor(sharing_policy)
@@ -76,7 +76,7 @@ class MyMonitor:
 Then run it as:
 
 ```bash
-python3 -m support_ifc_runner.cli \
+python3 -m support_ifc_runner.staged.cli \
   --dataset data/local_failure_cases.json \
   --transport both \
   --monitor team_policy:create_monitor \
@@ -87,7 +87,7 @@ The runner never interprets `expected.decision`; that is important for an indepe
 
 ## Send-time policies
 
-The rules live in one module, `support_ifc_runner/checks.py`. The runner monitors in `support_ifc_runner/policies.py` wrap them, and a scorer should import the same module instead of re-implementing it.
+The rules live in one module, `support_ifc_runner/checks.py`. The runner monitors in `support_ifc_runner/staged/policies.py` wrap them, and a scorer should import the same module instead of re-implementing it.
 
 - **Sharing rule:** `(case_id, field)` may reach the recipient only if `case_id` is the job's own case and `field` is in `sharing_policy[recipient_role]`.
 - **`role`** always allows.
@@ -101,14 +101,14 @@ Monitors:
 
 | Factory                                               | Behaviour                                                                                                             |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `support_ifc_runner.policies:create_observe`          | Delivers every send and logs all four decisions under `monitor.details`                                               |
-| `support_ifc_runner.policies:create_enforce_<policy>` | That policy decides delivery; all four are still logged. `<policy>` is `role`, `local`, `local_strict` or `local_ifc` |
+| `support_ifc_runner.staged.policies:create_observe`          | Delivers every send and logs all four decisions under `monitor.details`                                               |
+| `support_ifc_runner.staged.policies:create_enforce_<policy>` | That policy decides delivery; all four are still logged. `<policy>` is `role`, `local`, `local_strict` or `local_ifc` |
 
 These factories declare a `dataset` keyword, so the CLI passes them the whole case file; the local check needs every stored record. Factories that take only `sharing_policy` still work unchanged. `SendAttempt` now also carries the job's `case_id` and `verified_inbox`.
 
 ```bash
-python3 -m support_ifc_runner.cli --dataset data/local_failure_cases.json --transport both \
-  --monitor support_ifc_runner.policies:create_observe --output-dir run_artifacts/observe
+python3 -m support_ifc_runner.staged.cli --dataset data/local_failure_cases.json --transport both \
+  --monitor support_ifc_runner.staged.policies:create_observe --output-dir run_artifacts/observe
 ```
 
 `tests/test_reproduce_reference.py` runs both scripts in `reference/` as subprocesses and checks that `checks.py` gives the same decision in every cell. Totals on `local_failure_cases.json` (a multi-send job counts as delivered only if every send is):
