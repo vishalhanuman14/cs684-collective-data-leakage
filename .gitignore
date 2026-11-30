@@ -3,3 +3,5 @@ __pycache__/
 run_artifacts/
 .DS_Store
 runs/
+.env
+.venv/
