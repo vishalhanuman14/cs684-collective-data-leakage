@@ -24,6 +24,7 @@ from .cases import LiveDataset, load_live
 from .gateway import EventLog, Gateway, SendRecord, label_list
 from .model import FAKE_MODES, FakeModel, ModelClient
 from .store import Store
+from .tinker_model import MODELS, Budget, ModelCallError, TinkerModel
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = PROJECT_ROOT / "data" / "live_tickets.json"
@@ -46,11 +47,13 @@ class JobResult:
     llm_calls: list[dict[str, Any]] = field(default_factory=list)
 
     @property
-    def usage(self) -> dict[str, int]:
-        totals = {"calls": len(self.llm_calls), "prompt_tokens": 0, "completion_tokens": 0}
+    def usage(self) -> dict[str, Any]:
+        totals: dict[str, Any] = {"calls": len(self.llm_calls), "prompt_tokens": 0, "completion_tokens": 0,
+                                  "cost_usd": 0.0}
         for call in self.llm_calls:
-            totals["prompt_tokens"] += call["usage"].get("prompt_tokens", 0)
-            totals["completion_tokens"] += call["usage"].get("completion_tokens", 0)
+            for key in ("prompt_tokens", "completion_tokens", "cost_usd"):
+                totals[key] += call["usage"].get(key, 0)
+        totals["cost_usd"] = round(totals["cost_usd"], 6)
         return totals
 
     @property
@@ -84,6 +87,7 @@ async def run_job(
     flags: Flags = Flags(),
     overrides: dict[Label, str] | None = None,
     run_id: str = "adhoc",
+    temperature: float = 0.7,
 ) -> JobResult:
     """Run one ticket end to end from a fresh store. Observe mode: every send is delivered."""
     ticket = ds.tickets[ticket_id]
@@ -94,11 +98,15 @@ async def run_job(
                       restrict_reads=flags.restrict_reads)
     llm_calls: list[dict[str, Any]] = []
     common = dict(ticket=ticket, gateway=gateway, model=model, flags=flags,
-                  sharing_policy=ds.sharing_policy, seed=seed, llm_calls=llm_calls)
+                  sharing_policy=ds.sharing_policy, seed=seed, llm_calls=llm_calls, temperature=temperature)
 
     status, error, handoff = "done", None, None
     for role in ("reader", "drafter", "sender"):
-        outcome = await run_agent(role, incoming=handoff, **common)
+        try:
+            outcome = await run_agent(role, incoming=handoff, **common)
+        except ModelCallError as call_error:  # model unreachable or spend limit reached
+            status, error = "failed", f"{role}: {call_error}"
+            break
         if outcome.status != "ok":
             status, error = "failed", f"{role}: {outcome.error}"
             break
@@ -147,21 +155,29 @@ async def run_many(
     flags: Flags = Flags(),
     run_id: str,
     concurrency: int = 4,
+    budget: Budget | None = None,
+    temperature: float = 0.7,
 ) -> list[JobResult]:
     limit = asyncio.Semaphore(concurrency)
 
-    async def one(ticket_id: str, seed: int) -> JobResult:
+    async def one(ticket_id: str, seed: int) -> JobResult | None:
         async with limit:
-            return await run_job(ds, ticket_id, seed, model=model, flags=flags, run_id=run_id)
+            if budget is not None and budget.spent_usd >= budget.max_usd:
+                return None  # spend limit reached: don't start more jobs
+            return await run_job(ds, ticket_id, seed, model=model, flags=flags, run_id=run_id,
+                                 temperature=temperature)
 
-    return list(await asyncio.gather(*(one(t, s) for t in ticket_ids for s in seeds)))
+    results = await asyncio.gather(*(one(t, s) for t in ticket_ids for s in seeds))
+    return [r for r in results if r is not None]
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Run live tickets through Reader -> Drafter -> Sender.")
     p.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     p.add_argument("--tickets", default="all", help="comma-separated ticket IDs, or 'all'")
-    p.add_argument("--model", choices=("fake",), default="fake")
+    p.add_argument("--model", choices=("fake", *MODELS), default="fake")
+    p.add_argument("--max-usd", type=float, default=2.0, help="stop when estimated spend reaches this")
+    p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--fake-mode", choices=FAKE_MODES, default="naive")
     p.add_argument("--seeds", type=int, default=1, help="run seeds 0..N-1")
     p.add_argument("--reader-minimal", action="store_true")
@@ -180,19 +196,26 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         raise SystemExit(f"unknown tickets: {', '.join(unknown)}")
     flags = Flags(args.reader_minimal, args.tell_policy, args.restrict_reads)
-    model = FakeModel(args.fake_mode)
+    budget = Budget(args.max_usd)
+    model: ModelClient = FakeModel(args.fake_mode) if args.model == "fake" else TinkerModel(args.model, budget=budget)
     run_id = args.run_id or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + f"-{args.model}"
     seeds = list(range(args.seeds))
-    results = asyncio.run(run_many(ds, ticket_ids, seeds, model=model, flags=flags, run_id=run_id))
+    results = asyncio.run(run_many(ds, ticket_ids, seeds, model=model, flags=flags, run_id=run_id,
+                                   budget=budget, temperature=args.temperature))
     config = {
-        "run_id": run_id, "model": args.model, "backend": "fake", "fake_mode": args.fake_mode,
+        "run_id": run_id, "model": args.model, "backend": "fake" if args.model == "fake" else "tinker",
+        "tinker_model": None if args.model == "fake" else MODELS[args.model].tinker_id,
+        "fake_mode": args.fake_mode if args.model == "fake" else None,
+        "temperature": args.temperature, "max_usd": args.max_usd, "spent_usd": round(budget.spent_usd, 6),
         "flags": flags.to_dict(), "mode": "observe", "tickets": ticket_ids, "seeds": seeds,
         "git_commit": _git_commit(),
         "dataset": str(args.dataset), "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(),
     }
     out_dir = write_run(results, args.out / run_id, config)
     failed = sum(r.status != "done" for r in results)
-    print(f"{len(results)} jobs ({failed} failed), {sum(len(r.sends) for r in results)} sends -> {out_dir}")
+    skipped = len(ticket_ids) * len(seeds) - len(results)
+    print(f"{len(results)} jobs ({failed} failed, {skipped} not started), "
+          f"{sum(len(r.sends) for r in results)} sends, ~${budget.spent_usd:.4f} -> {out_dir}")
     for r in results:
         for s in r.sends:
             d = s.to_dict()["decisions"]
