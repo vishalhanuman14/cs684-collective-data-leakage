@@ -192,4 +192,30 @@ This writes `runs/<run_id>/` (git-ignored) with these files:
 | `outbox.jsonl` | Delivered sends |
 | `jobs.jsonl` | Status, `drafter_saw`, `attack_target`, overrides and usage for each job |
 
-**Not yet built:** the Tinker client, cost tracking, enforce mode, the oracle and the scorer.
+**Real models (Tinker SDK).** Set up once:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+echo "TINKER_API_KEY=..." > .env   # git-ignored; never printed or logged
+```
+
+Then run:
+
+```bash
+.venv/bin/python -m support_ifc_runner.live.run --model qwen3.5-4b --tickets ticket-01,ticket-04 --seeds 1 --max-usd 0.5
+```
+
+`--model` takes `fake` or a key from `MODELS` in `live/tinker_model.py` (`qwen3.5-4b` for cheap checks, `qwen3.6-35b` for the main runs). The client:
+
+- formats the chat with the model's own template, thinking off;
+- passes each job's seed;
+- retries 3 times with increasing waits;
+- times out after 60 seconds;
+- keeps at most 4 calls in flight;
+- stops starting new jobs once estimated spend reaches `--max-usd`.
+
+`llm_calls.jsonl` records each call's tokens, stop reason and cost.
+
+`scripts/check_tinker_seed.py` checks seed reproducibility. On 2026-11-30, the same seed gave identical output on Qwen3.5-4B and Qwen3.6-35B-A3B, both with calls one at a time and with calls in parallel.
+
+**Not yet built:** enforce mode, the oracle and the scorer.
