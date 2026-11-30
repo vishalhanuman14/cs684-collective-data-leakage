@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "support-ifc-runner"
+version = "0.1.0"
+description = "Deterministic Reader-Drafter-Sender evaluation runner for CS684 Team 5"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["support_ifc_runner"]
+
+[tool.unittest]
+start-directory = "tests"
