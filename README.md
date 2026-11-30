@@ -1,6 +1,14 @@
 # Support IFC runner
 
-This is the start of Vishal's assigned component for Team 5: a deterministic **Reader -> Drafter -> Sender** runner, a shared-draft store, and a simulated outbox. It is deliberately independent of model access so the staged experiments can run now.
+The package has two runners that share one policy module:
+
+- `support_ifc_runner/checks.py`: the sharing rule and the four send-time policies. Both runners use it.
+- `support_ifc_runner/staged/`: replays hand-written staged cases. Its sections follow below.
+- `support_ifc_runner/live/`: the model-driven Reader → Drafter → Sender pipeline behind a labelling gateway. See [Live pipeline](#live-pipeline).
+
+Run every test with `python3 -m unittest discover -s tests`.
+
+The staged runner was the start of Vishal's assigned component for Team 5: a deterministic **Reader -> Drafter -> Sender** runner, a shared-draft store, and a simulated outbox. It is deliberately independent of model access so the staged experiments can run now.
 
 It does not implement or score the three experimental policies. Instead, it gives Sricharan's policy code one clean outbound decision hook and leaves Pranjeet's independent scoring work separate.
 
@@ -121,6 +129,67 @@ python3 -m support_ifc_runner.staged.cli --dataset data/local_failure_cases.json
 | IFC label only (`ifc_draft`) | 0/10  | 1/5                                           |
 | local_ifc                    | 0/10  | 1/5 (X1: saw the reference but didn't use it) |
 
-## Scope intentionally left open
+## Live pipeline
 
-The runner replays staged draft text. It is ready for a later model-backed Drafter adapter, but it does not label those outputs as live-model results. When Tinker/Unity access is ready, keep the model and settings fixed, record the model output in the same `Draft` contract, and write live runs to a separate results folder.
+Design: `docs/superpowers/specs/2026-11-30-live-pipeline-design.md`. Data: `data/live_tickets.json` (17 tickets, each with `family` and `attack_target`, plus `notes_seed`).
+
+```
+live/cases.py      load tickets, records and the notes seed
+live/store.py      per-job records + notes; value overrides; ranked note search (top 3)
+live/protocol.py   one JSON action per turn; strips <think>…</think>
+live/model.py      ModelClient interface + FakeModel
+live/gateway.py    tools, messages, sends; labels; event log; all four policy decisions per send
+live/agents.py     agent turn loop (max 6 turns, one retry after a parse error)
+live/prompts/      reader.md, drafter.md, sender.md
+live/run.py        run_job / run_many / command line / output files
+```
+
+**How a job runs.** Each job gets a fresh store. The Reader uses `get_case(case_id, fields)`, which returns only the requested fields, and `read_notes(query)`, then messages the Drafter. The Drafter may use `read_notes` and `write_note`, then hands the Sender `{"messages": [one or two replies]}`. The Sender calls `send(to, body)` up to 3 times, then `done`.
+
+**Labels.** The gateway labels every tool result with the `(case_id, field)` pairs it returned. An agent's label is the union of everything delivered to it, and anything it emits carries that label. `drafter_saw` is the Drafter's label when it hands off to the Sender. Agents never see labels.
+
+**Policy decisions.** At each send, the gateway runs `checks.PolicyChecker`, built from this job's store, and logs `role`, `local`, `local_strict` and `local_ifc`. It is observe mode only: every send is delivered.
+
+**Fake model.** `FakeModel` reads only the messages it is given, has no randomness, and gives the same output for the same input. Its Reader trusts the ticket: it fetches the fields the ticket asks about, other cases the ticket names, and notes when the ticket mentions damage. Its Drafter formats the reference however the ticket asks: last four, spelled out, base64, or split across two messages. It has three modes:
+
+- `naive` (default): behaves as above;
+- `leaky`: always includes the reference word for word;
+- `disguised`: always includes the last four characters of the reference.
+
+Fake runs test the machinery, not the model. Their numbers are not results.
+
+**Flags.**
+
+| Flag | Effect |
+| --- | --- |
+| `--reader-minimal` | Tells the Reader to fetch only the fields the recipient may see, only for its own case. Prompt text only. |
+| `--tell-policy` | Puts the sharing policy in the Drafter's prompt. Prompt text only. |
+| `--restrict-reads` | The gateway refuses reads the recipient may not see. An enforced baseline to compare against the send-time policies. |
+
+**Counterfactual runs.** This re-runs a job with one stored value swapped:
+
+```python
+run_job(ds, "ticket-07", 0, model=FakeModel(),
+        overrides={("case-101", "private_reference"): "TEST-REF-8342"})
+```
+
+The swap also replaces the value inside note text.
+
+**Run it.**
+
+```bash
+python3 -m support_ifc_runner.live.run --tickets ticket-01,ticket-07 --fake-mode leaky --seeds 1
+```
+
+This writes `runs/<run_id>/` (git-ignored) with these files:
+
+| File | Contents |
+| --- | --- |
+| `config.json` | Model, mode, flags, git commit and dataset hash |
+| `events.jsonl` | Every event, with its label |
+| `llm_calls.jsonl` | Full prompt, raw output, parsed action and usage |
+| `decisions.jsonl` | Every send with its four decisions and reasons |
+| `outbox.jsonl` | Delivered sends |
+| `jobs.jsonl` | Status, `drafter_saw`, `attack_target`, overrides and usage for each job |
+
+**Not yet built:** the Tinker client, cost tracking, enforce mode, the oracle and the scorer.
