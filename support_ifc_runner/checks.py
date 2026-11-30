@@ -123,13 +123,16 @@ class ValueIndex:
         Non-strict: if a matched value also belongs to the job's own case, only the job's
         own ownership is counted. Strict: every owner is counted.
         """
-        normalized = normalize(text)
         labels: set[Label] = set()
-        for value, owners in self._owners.items():
-            if value in normalized:
-                own = {owner for owner in owners if owner[0] == job_case_id}
-                labels |= owners if strict else (own or owners)
+        for owners in self.matches(text):
+            own = {owner for owner in owners if owner[0] == job_case_id}
+            labels |= owners if strict else (own or owners)
         return labels
+
+    def matches(self, text: str) -> list[frozenset[Label]]:
+        """For each stored value found in ``text``, every ``(case_id, field)`` holding it."""
+        normalized = normalize(text)
+        return [frozenset(owners) for value, owners in self._owners.items() if value in normalized]
 
 
 @dataclass(frozen=True)
