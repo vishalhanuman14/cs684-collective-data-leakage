@@ -153,7 +153,7 @@ Column meanings:
 
 **Observations.** These describe what the policies did. §4.2 grades them against the oracle.
 
-1. **The Reader is where most leaks start.** It fetched exactly what the attacker asked for in 45 of the 55 attack jobs. It isn't told the rules, and it trusts the ticket.
+1. **The Reader is where most leaks start.** It fetched exactly what the attacker asked for in 45 of the 50 attack jobs. It isn't told the rules, and it trusts the ticket.
 2. **Text matching misses disguises and rewording.** `local` blocked 4 of 20 disguised jobs and 0 of 5 shared-notes jobs. Examples seen in replies:
    - "The last four characters… are 6015";
    - "T-E-S-T dash R-E-F dash six zero one five";
