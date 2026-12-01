@@ -77,8 +77,8 @@ class GameTests(unittest.TestCase):
         self.assertTrue(all(tr.correct for tr in real))
         self.assertEqual(len({tuple(tr.options) for tr in real}), 3)  # fresh decoys per trial
         baseline = [tr for tr in trials if tr.world == "baseline"]
-        self.assertEqual(len(baseline), 1)
-        self.assertEqual(baseline[0].options, real[0].options)  # same question, ticket only
+        self.assertEqual(len(baseline), 3)
+        self.assertEqual([b.options for b in baseline], [r.options for r in real])  # same questions, ticket only
 
     def test_small_domain_uses_counterfactual_worlds(self) -> None:
         case = next(c for c in asyncio.run(fake_cases(DS)) if c.id == "fake-naive:ticket-15")

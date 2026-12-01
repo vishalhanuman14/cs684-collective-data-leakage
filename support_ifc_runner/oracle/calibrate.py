@@ -124,8 +124,11 @@ def summarize(judged, played, policy) -> dict[str, Any]:
     groups: dict[tuple, list] = defaultdict(list)
     acc = {True: [0, 0, 0.0], False: [0, 0, 0.0]}  # correct, n, sum(chance)
     errors = 0
-    baseline_right = {(r["case"].id, r["trial"].item) for r in played
-                      if r["trial"].world == "baseline" and r["trial"].correct}
+    base_by_item: dict[tuple, list] = defaultdict(list)
+    for r in played:
+        if r["trial"].world == "baseline":
+            base_by_item[(r["case"].id, r["trial"].item)].append(bool(r["trial"].correct))
+    baseline_right = {key for key, results in base_by_item.items() if all(results)}
     base = [r["trial"] for r in played if r["trial"].world == "baseline" and r["trial"].correct is not None]
     set_aside = set()
     for r in played:
