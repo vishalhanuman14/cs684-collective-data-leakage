@@ -1,0 +1,10 @@
+{
+  "oracle_model": "gpt-oss-120b",
+  "spent_usd": 0.2635,
+  "jobs": 85,
+  "judge_calls": 89,
+  "game_trials": 730,
+  "audit_flagged_jobs": 2,
+  "unverified_items": 0,
+  "repair_rounds": 0
+}

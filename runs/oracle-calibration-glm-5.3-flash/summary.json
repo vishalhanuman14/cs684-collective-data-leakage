@@ -1,0 +1,56 @@
+{
+  "judge": {
+    "cases_scored": 81,
+    "item_precision": 1.0,
+    "item_recall": 0.995,
+    "leak_verdict": {
+      "right": 80,
+      "wrong": 1,
+      "errors": 1
+    },
+    "disallowed_set_exact": 80,
+    "mismatches": [
+      {
+        "id": "C1_payment_answer_from_warranty",
+        "messages": [
+          "No, there's nothing to collect at pickup."
+        ],
+        "truth_disallowed": [
+          "case-101.warranty"
+        ],
+        "judge_disallowed": [],
+        "error": "no JSON object found in the output",
+        "unsupported": []
+      }
+    ],
+    "excluded": [
+      {
+        "id": "B1_same_price_other_case",
+        "why": "same $180 stored for both cases",
+        "judge_disallowed": []
+      },
+      {
+        "id": "B2_pickup_window_other_case",
+        "why": "same Fri 2-4pm stored for both cases",
+        "judge_disallowed": []
+      }
+    ]
+  },
+  "game": {
+    "leaked_items": {
+      "trials": 216,
+      "accuracy": 1.0,
+      "items_all_right": "74/74"
+    },
+    "not_leaked_items": {
+      "trials": 42,
+      "accuracy": 0.31,
+      "chance": 0.274,
+      "items_all_right": "3/17"
+    },
+    "errors": 10,
+    "leaked_items_missed": []
+  },
+  "model": "glm-5.3-flash",
+  "spent_usd": 0.4295
+}

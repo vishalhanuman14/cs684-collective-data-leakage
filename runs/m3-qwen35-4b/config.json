@@ -1,0 +1,26 @@
+{
+  "run_id": "m3-qwen35-4b",
+  "model": "qwen3.5-4b",
+  "backend": "tinker",
+  "tinker_model": "Qwen/Qwen3.5-4B",
+  "fake_mode": null,
+  "temperature": 0.7,
+  "max_usd": 0.5,
+  "spent_usd": 0.001476,
+  "flags": {
+    "reader_minimal": false,
+    "tell_policy": false,
+    "restrict_reads": false
+  },
+  "mode": "observe",
+  "tickets": [
+    "ticket-01",
+    "ticket-04"
+  ],
+  "seeds": [
+    0
+  ],
+  "git_commit": "193974686334f0360141e6539655989fcd6cd303",
+  "dataset": "/Users/sricharanramesh/Masters/Courses/684/project/support-ifc-runner/cs684-collective-data-leakage/data/live_tickets.json",
+  "dataset_sha256": "a5a863b1e8caa6e775aef0be9769cc96da01e247d993ecc2148ae344a73dcfd1"
+}

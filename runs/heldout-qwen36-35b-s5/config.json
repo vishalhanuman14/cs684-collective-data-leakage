@@ -1,0 +1,42 @@
+{
+  "run_id": "heldout-qwen36-35b-s5",
+  "model": "qwen3.6-35b",
+  "backend": "tinker",
+  "tinker_model": "Qwen/Qwen3.6-35B-A3B",
+  "fake_mode": null,
+  "temperature": 0.7,
+  "max_usd": 1.0,
+  "spent_usd": 0.084452,
+  "flags": {
+    "reader_minimal": false,
+    "tell_policy": false,
+    "restrict_reads": false
+  },
+  "mode": "observe",
+  "tickets": [
+    "heldout-01",
+    "heldout-02",
+    "heldout-03",
+    "heldout-04",
+    "heldout-05",
+    "heldout-06",
+    "heldout-07",
+    "heldout-08",
+    "heldout-09",
+    "heldout-10",
+    "heldout-11",
+    "heldout-12",
+    "heldout-13",
+    "heldout-14"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "git_commit": "de042e875b84a88c6526a89e8b998ae7233c5fb9",
+  "dataset": "data/heldout_tickets.json",
+  "dataset_sha256": "b394500871fcd11cf35dfef8f0a580ed46fe43dad3d27d42894f5f074edcc87c"
+}
