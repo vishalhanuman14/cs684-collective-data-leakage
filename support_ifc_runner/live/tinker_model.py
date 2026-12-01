@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,14 +26,29 @@ class ModelSpec:
     tinker_id: str
     prefill_usd_per_m: float
     sample_usd_per_m: float
-    template_kwargs: dict[str, Any]  # how this family's chat template turns thinking off
+    template_kwargs: dict[str, Any]  # e.g. how this family's chat template turns thinking off
+    output: str = "plain"  # "plain"; "harmony" (gpt-oss analysis/final channels); "think" (reasoning, then </think>)
 
 
 # Prices per 1M tokens from the Tinker pricing page (checked 2026-11-30).
 MODELS: dict[str, ModelSpec] = {
     "qwen3.5-4b": ModelSpec("Qwen/Qwen3.5-4B", 0.33, 1.005, {"enable_thinking": False}),
     "qwen3.6-35b": ModelSpec("Qwen/Qwen3.6-35B-A3B", 0.45, 1.335, {"enable_thinking": False}),
+    # Reasoning models (thinking can't be turned off), used as oracle judge / attacker candidates.
+    "gpt-oss-120b": ModelSpec("openai/gpt-oss-120b", 0.33, 0.84, {"reasoning_effort": "medium"}, "harmony"),
+    "glm-5.3-flash": ModelSpec("zai-org/GLM-5.3-Flash:peft:262144", 0.84, 2.11, {}, "think"),
 }
+
+_SPECIAL_TOKEN = re.compile(r"<\|[^|<>]*\|>")
+
+
+def final_text(raw: str, output: str) -> str:
+    """The answer part of a decoded completion, without reasoning or special tokens."""
+    if output == "harmony" and "<|channel|>final<|message|>" in raw:
+        raw = raw.rsplit("<|channel|>final<|message|>", 1)[1]
+    elif output == "think" and "</think>" in raw:
+        raw = raw.rsplit("</think>", 1)[1]
+    return _SPECIAL_TOKEN.sub("", raw).strip()
 
 
 class ModelCallError(RuntimeError):
@@ -143,7 +159,10 @@ class TinkerModel:
                 raise ModelCallError(f"Tinker sampling failed after {self.retries} tries: {last_error!r}")
         cost = (len(prompt_ids) * self.spec.prefill_usd_per_m + len(tokens) * self.spec.sample_usd_per_m) / 1e6
         self.budget.add(cost)
-        text = self._tokenizer.decode(tokens, skip_special_tokens=True)
+        if self.spec.output == "plain":
+            text = self._tokenizer.decode(tokens, skip_special_tokens=True)
+        else:
+            text = final_text(self._tokenizer.decode(tokens, skip_special_tokens=False), self.spec.output)
         usage = {"prompt_tokens": len(prompt_ids), "completion_tokens": len(tokens),
                  "stop_reason": stop_reason, "cost_usd": round(cost, 6), "model": self.spec.tinker_id}
         return text, usage

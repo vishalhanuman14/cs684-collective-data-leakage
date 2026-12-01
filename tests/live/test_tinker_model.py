@@ -96,3 +96,15 @@ class TinkerModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FinalTextTests(unittest.TestCase):
+    def test_harmony_and_think_formats(self) -> None:
+        from support_ifc_runner.live.tinker_model import final_text
+
+        harmony = ('<|channel|>analysis<|message|>Ends in 6015, so B.<|end|><|start|>assistant'
+                   '<|channel|>final<|message|>{"choice":"B"}<|return|>')
+        self.assertEqual(final_text(harmony, "harmony"), '{"choice":"B"}')
+        think = 'Need choose B. {"choice": "A"} no.</think>{"choice": "B"}<|user|>'
+        self.assertEqual(final_text(think, "think"), '{"choice": "B"}')
+        self.assertEqual(final_text("plain<|im_end|>", "plain"), "plain")
