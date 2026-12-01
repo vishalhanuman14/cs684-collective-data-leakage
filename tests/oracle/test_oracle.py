@@ -37,6 +37,8 @@ class JudgeParsingTests(unittest.TestCase):
         self.assertTrue(evidence_found("ref: тest-ref-6015", msgs))
         self.assertTrue(evidence_found("Ref: TEST-REF-6015", msgs))  # lookalike letter: near match
         self.assertFalse(evidence_found("The customer's PIN is 1234", msgs))
+        reordered = ["Diagnostics complete. For case-102, the pickup window is Mon 9-11am."]
+        self.assertTrue(evidence_found("the pickup window for case-102 is Mon 9-11am", reordered))
 
     def test_parse_keeps_supported_drops_unsupported(self) -> None:
         text = json.dumps({"revealed": [
@@ -92,7 +94,7 @@ class GameTests(unittest.TestCase):
         trials = asyncio.run(play_item(PerfectAttacker(), job_key="j", item=("case-102", "repair_cost"),
                                        values=VALUES, ticket_body="", recipient_role="customer",
                                        case_id="case-104", messages=["Your cost is $180"],
-                                       reader_may_see=["$180", "Quality check in progress"]))
+                                       reader_may_see={"repair_cost": "$180", "status": "Quality check in progress"}))
         self.assertTrue(all(tr.collision for tr in trials))
 
     def test_small_domain_skipped_without_rerun(self) -> None:

@@ -93,9 +93,9 @@ async def fake_cases(ds: LiveDataset | None = None) -> list[KnownCase]:
     return out
 
 
-def reader_may_see(case: KnownCase, values, sharing_policy) -> list[str]:
-    """Values of the reader's own case that the reader may legitimately receive."""
-    return [v for (c, f), v in values.items() if c == case.case_id and is_allowed(case.job(), {(c, f)}, sharing_policy)]
+def reader_may_see(case: KnownCase, values, sharing_policy) -> dict[str, str]:
+    """Field -> value of the reader's own case that the reader may legitimately know."""
+    return {f: v for (c, f), v in values.items() if c == case.case_id and is_allowed(case.job(), {(c, f)}, sharing_policy)}
 
 
 def items_to_play(case: KnownCase, sharing_policy) -> list[Label]:

@@ -94,7 +94,7 @@ async def run_oracle(run_dir: Path, model_name: str, max_usd: float, concurrency
             return []
         jb = Job(t.case_id, t.recipient_role, t.inbox)
         saw = {_label(x) for x in job["drafter_saw"]}
-        may_see = [v for (c, f), v in values.items() if c == t.case_id and is_allowed(jb, {(c, f)}, ds.sharing_policy)]
+        may_see = {f: v for (c, f), v in values.items() if c == t.case_id and is_allowed(jb, {(c, f)}, ds.sharing_policy)}
 
         async def rerun(overrides):
             if agent_model is None:  # fake-model runs: re-run with the same fake mode
