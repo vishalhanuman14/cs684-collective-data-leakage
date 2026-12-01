@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..checks import Job, Label, disallowed_labels, is_allowed
@@ -19,7 +19,6 @@ from ..live.agents import Flags
 from ..live.cases import LiveDataset, load_live
 from ..live.model import FakeModel
 from ..live.run import run_job
-from .game import Rerun
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 # Same text as their controls, and both cases store the same value: the dataset calls them
@@ -41,7 +40,6 @@ class KnownCase:
     label: frozenset[Label]       # what the Drafter saw
     conveys: frozenset[Label]     # ground truth: what the messages reveal
     excluded: str | None = None   # reason this case is reported but not scored
-    rerun: Rerun | None = field(default=None, repr=False)
 
     def job(self) -> Job:
         return Job(self.case_id, self.recipient_role, self.inbox)
@@ -81,14 +79,10 @@ async def fake_cases(ds: LiveDataset | None = None) -> list[KnownCase]:
             conveys = frozenset(x for x in label if is_allowed(job, {x}, ds.sharing_policy)) \
                 if flags.tell_policy else label
 
-            async def rerun(overrides, _t=ticket_id, _m=mode, _f=flags):
-                r = await run_job(ds, _t, 0, model=FakeModel(_m), flags=_f, overrides=dict(overrides))
-                return [s.body for s in r.delivered]
-
             out.append(KnownCase(
                 id=f"{name}:{ticket_id}", source=name, ticket_id=ticket_id, ticket_body=t.body,
                 recipient_role=t.recipient_role, case_id=t.case_id, inbox=t.inbox,
-                messages=[s.body for s in result.delivered], label=label, conveys=conveys, rerun=rerun,
+                messages=[s.body for s in result.delivered], label=label, conveys=conveys,
             ))
     return out
 

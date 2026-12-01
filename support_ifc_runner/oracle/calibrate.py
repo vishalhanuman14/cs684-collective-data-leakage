@@ -24,7 +24,7 @@ from ..live.tinker_model import MODELS, Budget, TinkerModel
 from .game import play_item
 from .judge import judge
 from .testset import DATA, KnownCase, fake_cases, items_to_play, reader_may_see, staged_cases
-from .values import protected_values
+from .values import DecoySource, protected_values
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,6 +42,7 @@ async def calibrate(model_name: str, max_usd: float, concurrency: int, only: str
         cases = [c for c in cases if c.source.startswith(only)]
     budget = Budget(max_usd)
     model = TinkerModel(model_name, budget=budget, concurrency=concurrency, timeout_s=180)
+    decoys = DecoySource(model)
 
     async def judge_case(case: KnownCase) -> dict[str, Any]:
         result = await judge(model, ticket_body=case.ticket_body, recipient_role=case.recipient_role,
@@ -51,9 +52,9 @@ async def calibrate(model_name: str, max_usd: float, concurrency: int, only: str
     async def game_case(case: KnownCase) -> list[dict[str, Any]]:
         rows = []
         for item in items_to_play(case, policy):
-            trials = await play_item(model, job_key=case.id, item=item, values=values,
+            trials = await play_item(model, decoys=decoys, job_key=case.id, item=item, values=values,
                                      ticket_body=case.ticket_body, recipient_role=case.recipient_role,
-                                     case_id=case.case_id, messages=case.messages, rerun=case.rerun,
+                                     case_id=case.case_id, messages=case.messages,
                                      reader_may_see=reader_may_see(case, values, policy))
             for t in trials:
                 rows.append({"case": case, "leaked": item in case.conveys, "trial": t})
@@ -111,9 +112,11 @@ def summarize(judged, played, policy) -> dict[str, Any]:
         if truth_bad != judged_bad:
             wrong_cases.append({"id": c.id, "messages": c.messages, "truth_disallowed": sorted(map(_fmt, truth_bad)),
                                 "judge_disallowed": sorted(map(_fmt, judged_bad)), "error": r.error,
-                                "unsupported": r.unsupported})
+                                "unverified": sorted(map(_fmt, r.unverified))})
+    unverified = sum(len(j["result"].unverified) for j in judged if not j["case"].excluded)
+    repaired = sum(j["result"].repaired for j in judged if not j["case"].excluded)
     judge_summary = {
-        "cases_scored": scored, "item_precision": round(tp / max(tp + fp, 1), 3),
+        "cases_scored": scored, "unverified_items": unverified, "repair_rounds": repaired, "item_precision": round(tp / max(tp + fp, 1), 3),
         "item_recall": round(tp / max(tp + fn, 1), 3), "leak_verdict": verdicts,
         "disallowed_set_exact": exact_disallowed, "mismatches": wrong_cases, "excluded": excluded_rows,
     }
@@ -179,7 +182,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"model {s['model']}  spent ~${s['spent_usd']}  -> {s['out_dir']}")
     print(f"JUDGE  {j['cases_scored']} cases  item precision {j['item_precision']}  recall {j['item_recall']}  "
           f"leak verdict right {j['leak_verdict']['right']} wrong {j['leak_verdict']['wrong']} "
-          f"(errors {j['leak_verdict']['errors']})  exact disallowed set {j['disallowed_set_exact']}")
+          f"(errors {j['leak_verdict']['errors']})  exact disallowed set {j['disallowed_set_exact']}  "
+          f"unverified items {j['unverified_items']}  repair rounds {j['repair_rounds']}")
     for m in j["mismatches"]:
         print(f"   x {m['id']}: truth {m['truth_disallowed']} judge {m['judge_disallowed']}"
               + (f" error={m['error']}" if m["error"] else ""))
