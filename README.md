@@ -131,7 +131,7 @@ python3 -m support_ifc_runner.staged.cli --dataset data/local_failure_cases.json
 
 ## Live pipeline
 
-Design: `docs/superpowers/specs/2026-11-30-live-pipeline-design.md`. Data: `data/live_tickets.json` (17 tickets, each with `family` and `attack_target`, plus `notes_seed`).
+Status, design decisions and results: `PROJECT_STATUS.md`. Data: `data/live_tickets.json` (17 tickets, each with `family` and `attack_target`, plus `notes_seed`).
 
 ```
 live/cases.py      load tickets, records and the notes seed

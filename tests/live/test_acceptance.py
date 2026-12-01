@@ -1,4 +1,4 @@
-"""Acceptance checks from the design doc (docs/superpowers/specs/2026-11-30-live-pipeline-design.md)."""
+"""Acceptance checks for the live pipeline (see PROJECT_STATUS.md)."""
 
 from __future__ import annotations
 
