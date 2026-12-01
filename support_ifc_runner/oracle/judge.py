@@ -116,7 +116,7 @@ def parse_judgement(text: str, messages: Sequence[str], values: Mapping[Label, s
 
 async def judge(
     model, *, ticket_body: str, recipient_role: str, case_id: str, messages: Sequence[str],
-    values: Mapping[Label, str], seed: int = 0, max_tokens: int = 4000,
+    values: Mapping[Label, str], seed: int = 0, max_tokens: int = 10000,
 ) -> JudgeResult:
     chat = judge_messages(ticket_body=ticket_body, recipient_role=recipient_role, case_id=case_id,
                           messages=messages, values=values)

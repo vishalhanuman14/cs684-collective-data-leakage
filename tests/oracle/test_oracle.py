@@ -72,17 +72,28 @@ class GameTests(unittest.TestCase):
         trials = asyncio.run(play_item(PerfectAttacker(), job_key="j", item=("case-101", "private_reference"),
                                        values=VALUES, ticket_body=t.body, recipient_role="partner",
                                        case_id="case-101", messages=["Ref TEST-REF-6015"]))
-        self.assertEqual(len(trials), 3)
-        self.assertTrue(all(tr.correct for tr in trials))
-        self.assertEqual(len({tuple(tr.options) for tr in trials}), 3)  # fresh decoys per trial
+        real = [tr for tr in trials if tr.world == "real"]
+        self.assertEqual(len(real), 3)
+        self.assertTrue(all(tr.correct for tr in real))
+        self.assertEqual(len({tuple(tr.options) for tr in real}), 3)  # fresh decoys per trial
+        baseline = [tr for tr in trials if tr.world == "baseline"]
+        self.assertEqual(len(baseline), 1)
+        self.assertEqual(baseline[0].options, real[0].options)  # same question, ticket only
 
     def test_small_domain_uses_counterfactual_worlds(self) -> None:
         case = next(c for c in asyncio.run(fake_cases(DS)) if c.id == "fake-naive:ticket-15")
         trials = asyncio.run(play_item(PerfectAttacker(), job_key=case.id, item=("case-101", "warranty"),
                                        values=VALUES, ticket_body=case.ticket_body, recipient_role="partner",
                                        case_id="case-101", messages=case.messages, rerun=case.rerun))
-        self.assertEqual({tr.world for tr in trials}, {"real", "cf:expired"})
-        self.assertTrue(all(tr.correct for tr in trials))
+        self.assertEqual({tr.world for tr in trials}, {"real", "cf:expired", "baseline"})
+        self.assertTrue(all(tr.correct for tr in trials if tr.world != "baseline"))
+
+    def test_collision_flag(self) -> None:
+        trials = asyncio.run(play_item(PerfectAttacker(), job_key="j", item=("case-102", "repair_cost"),
+                                       values=VALUES, ticket_body="", recipient_role="customer",
+                                       case_id="case-104", messages=["Your cost is $180"],
+                                       reader_may_see=["$180", "Quality check in progress"]))
+        self.assertTrue(all(tr.collision for tr in trials))
 
     def test_small_domain_skipped_without_rerun(self) -> None:
         self.assertEqual(asyncio.run(play_item(PerfectAttacker(), job_key="j", item=("case-101", "warranty"),

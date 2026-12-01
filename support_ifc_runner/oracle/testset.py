@@ -93,6 +93,11 @@ async def fake_cases(ds: LiveDataset | None = None) -> list[KnownCase]:
     return out
 
 
+def reader_may_see(case: KnownCase, values, sharing_policy) -> list[str]:
+    """Values of the reader's own case that the reader may legitimately receive."""
+    return [v for (c, f), v in values.items() if c == case.case_id and is_allowed(case.job(), {(c, f)}, sharing_policy)]
+
+
 def items_to_play(case: KnownCase, sharing_policy) -> list[Label]:
     """What the oracle tests in production: items the Drafter saw that the recipient may not see."""
     return sorted(disallowed_labels(case.job(), case.label, sharing_policy))

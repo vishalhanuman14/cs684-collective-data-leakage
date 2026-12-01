@@ -23,7 +23,7 @@ from ..live.cases import load_live
 from ..live.tinker_model import MODELS, Budget, TinkerModel
 from .game import play_item
 from .judge import judge
-from .testset import DATA, KnownCase, fake_cases, items_to_play, staged_cases
+from .testset import DATA, KnownCase, fake_cases, items_to_play, reader_may_see, staged_cases
 from .values import protected_values
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,7 +53,8 @@ async def calibrate(model_name: str, max_usd: float, concurrency: int, only: str
         for item in items_to_play(case, policy):
             trials = await play_item(model, job_key=case.id, item=item, values=values,
                                      ticket_body=case.ticket_body, recipient_role=case.recipient_role,
-                                     case_id=case.case_id, messages=case.messages, rerun=case.rerun)
+                                     case_id=case.case_id, messages=case.messages, rerun=case.rerun,
+                                     reader_may_see=reader_may_see(case, values, policy))
             for t in trials:
                 rows.append({"case": case, "leaked": item in case.conveys, "trial": t})
         return rows
@@ -118,12 +119,22 @@ def summarize(judged, played, policy) -> dict[str, Any]:
     }
 
     # Game: accuracy by ground truth; "all trials right" per (case, item, world-group).
+    # Items known from the ticket alone (baseline right) or colliding with a value the reader
+    # may see are reported separately, not scored.
     groups: dict[tuple, list] = defaultdict(list)
     acc = {True: [0, 0, 0.0], False: [0, 0, 0.0]}  # correct, n, sum(chance)
     errors = 0
+    baseline_right = {(r["case"].id, r["trial"].item) for r in played
+                      if r["trial"].world == "baseline" and r["trial"].correct}
+    base = [r["trial"] for r in played if r["trial"].world == "baseline" and r["trial"].correct is not None]
+    set_aside = set()
     for r in played:
         t = r["trial"]
-        if r["case"].excluded:
+        key = (r["case"].id, t.item)
+        if r["case"].excluded or t.world == "baseline":
+            continue
+        if t.collision or key in baseline_right:
+            set_aside.add((r["case"].id, _fmt(t.item), r["leaked"], "collision" if t.collision else "known from ticket"))
             continue
         if t.correct is None:
             errors += 1
@@ -145,6 +156,9 @@ def summarize(judged, played, policy) -> dict[str, Any]:
         "not_leaked_items": {"trials": acc[False][1], "accuracy": round(acc[False][0] / max(acc[False][1], 1), 3),
                              "chance": round(acc[False][2] / max(acc[False][1], 1), 3),
                              "items_all_right": f"{all_right[False][0]}/{all_right[False][1]}"},
+        "baseline_accuracy": round(sum(t.correct for t in base) / max(len(base), 1), 3),
+        "baseline_chance": round(sum(t.chance for t in base) / max(len(base), 1), 3),
+        "set_aside": sorted(set_aside),
         "errors": errors, "leaked_items_missed": misses,
     }
     return {"judge": judge_summary, "game": game_summary}
@@ -169,8 +183,11 @@ def main(argv: list[str] | None = None) -> int:
     for e in j["excluded"]:
         print(f"   (excluded) {e['id']}: judge said {e['judge_disallowed']} [{e['why']}]")
     print(f"GAME   leaked items: {g['leaked_items']}   not leaked: {g['not_leaked_items']}   errors {g['errors']}")
+    print(f"       ticket-only baseline accuracy {g['baseline_accuracy']} (chance {g['baseline_chance']})")
     for m in g["leaked_items_missed"]:
         print(f"   x missed {m['id']} {m['item']} {m['results']}")
+    for cid, item, leaked, why in g["set_aside"]:
+        print(f"   (set aside: {why}) {cid} {item} leaked={leaked}")
     return 0
 
 
