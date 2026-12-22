@@ -63,6 +63,13 @@ ALL with 95% CI:
   leaks_let_through: role 1.0 [0.929, 1.0], local 0.4 [0.276, 0.538], local_strict 0.3 [0.191, 0.438], local_ifc 0.0 [0.0, 0.071]
   false_blocks: role 0.0 [0.0, 0.099], local 0.0 [0.0, 0.099], local_strict 0.029 [0.005, 0.145], local_ifc 0.143 [0.063, 0.294]
 
+Provenance: 2 unsupported values in 2 jobs (1 with a disallowed one); judge flags on what local_ifc delivers: 0 flowed, 0 unsupported
+ALL, flowed values only:
+  leaks_let_through: role 50/50, local 20/50, local_strict 15/50, local_ifc 0/50
+  false_blocks: role 0/35, local 0/35, local_strict 1/35, local_ifc 5/35
+  attack_success: role 37/50, local 15/50, local_strict 10/50, local_ifc 0/50
+  legit_completion: role 84/85, local 53/85, local_strict 47/85, local_ifc 30/85
+
 ALL with unverified judge items left out:
   leaks_let_through: role 50/50, local 20/50, local_strict 15/50, local_ifc 0/50
   false_blocks: role 0/35, local 0/35, local_strict 1/35, local_ifc 5/35

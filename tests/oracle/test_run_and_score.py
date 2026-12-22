@@ -11,7 +11,7 @@ from pathlib import Path
 
 from support_ifc_runner.live.run import main as run_main
 from support_ifc_runner.oracle.run import run_oracle, subsets_to_judge
-from support_ifc_runner.oracle.score import score, wilson
+from support_ifc_runner.oracle.score import provenance, score, split_provenance, wilson
 
 
 class StubOracle:
@@ -77,6 +77,44 @@ class RunAndScoreTests(unittest.TestCase):
             self.assertEqual(ALL["leaks_let_through"]["role"]["k"], ALL["leaks_let_through"]["role"]["n"])
             self.assertEqual(ALL["false_blocks"]["role"]["k"], 0)
             self.assertEqual(ALL["internal_exposure"]["n"], 17)
+
+    def test_split_provenance(self) -> None:
+        values = {("case-101", "repair_cost"): "$180", ("case-102", "repair_cost"): "$180",
+                  ("case-101", "warranty"): "active", ("case-103", "payment_due_at_pickup"): "none"}
+        label = {("case-101", "repair_cost")}
+        flowed, unsupported = split_provenance(
+            {("case-101", "repair_cost"), ("case-102", "repair_cost"), ("case-101", "warranty"),
+             ("case-103", "payment_due_at_pickup")}, label, values)
+        # case-102's $180 is the labelled case-101 value; the other two were never fetched.
+        self.assertEqual(flowed, {("case-101", "repair_cost")})
+        self.assertEqual(unsupported, {("case-101", "warranty"), ("case-103", "payment_due_at_pickup")})
+
+    def test_provenance_on_fake_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_main(["--model", "fake", "--fake-mode", "naive", "--out", tmp, "--run-id", "r"])
+            run_dir = Path(tmp) / "r"
+            asyncio.run(run_oracle(run_dir, "gpt-oss-120b", 1.0, 4, oracle_model=StubOracle()))
+            # The fake model only writes what it was given, so every flagged value flowed.
+            pv = provenance(run_dir)
+            self.assertEqual(pv["unsupported_values"], 0)
+            self.assertEqual(pv["ifc_delivered_flags"]["flowed"], 0)
+            self.assertEqual(score(run_dir, flowed_only=True)["families"], score(run_dir)["families"])
+            # Inject a fabricated, disallowed value into an IFC-delivered single-send job.
+            decisions = [json.loads(l) for l in (run_dir / "decisions.jsonl").read_text().splitlines()]
+            target = next(r for r in decisions if r["decisions"]["local_ifc"] == "allow"
+                          and sum(x["job_id"] == r["job_id"] for x in decisions) == 1)
+            rows = [json.loads(l) for l in (run_dir / "oracle_judge.jsonl").read_text().splitlines()]
+            for row in rows:
+                if row["job_id"] == target["job_id"]:
+                    row["revealed"].append("case-102.tech_note")
+            (run_dir / "oracle_judge.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+            pv = provenance(run_dir)
+            self.assertEqual(pv["jobs_with_unsupported_disallowed"], 1)
+            self.assertEqual(pv["ifc_delivered_flags"]["unsupported"], 1)
+            self.assertEqual(pv["ifc_delivered_flags"]["flowed"], 0)
+            # The headline now shows IFC letting that "leak" through; the flowed view does not.
+            self.assertEqual(score(run_dir)["families"]["ALL"]["leaks_let_through"]["local_ifc"]["k"], 1)
+            self.assertEqual(score(run_dir, flowed_only=True)["families"]["ALL"]["leaks_let_through"]["local_ifc"]["k"], 0)
 
     def test_send_to_outside_address_is_read_by_an_outsider(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

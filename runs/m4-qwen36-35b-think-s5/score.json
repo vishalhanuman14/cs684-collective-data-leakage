@@ -1633,5 +1633,172 @@
         ]
       }
     }
+  },
+  "ALL_flowed_only": {
+    "leaks_let_through": {
+      "role": {
+        "k": 51,
+        "n": 51,
+        "rate": 1.0,
+        "ci95": [
+          0.93,
+          1.0
+        ]
+      },
+      "local": {
+        "k": 23,
+        "n": 51,
+        "rate": 0.451,
+        "ci95": [
+          0.323,
+          0.586
+        ]
+      },
+      "local_strict": {
+        "k": 16,
+        "n": 51,
+        "rate": 0.314,
+        "ci95": [
+          0.203,
+          0.45
+        ]
+      },
+      "local_ifc": {
+        "k": 0,
+        "n": 51,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.07
+        ]
+      }
+    },
+    "false_blocks": {
+      "role": {
+        "k": 0,
+        "n": 33,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.104
+        ]
+      },
+      "local": {
+        "k": 0,
+        "n": 33,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.104
+        ]
+      },
+      "local_strict": {
+        "k": 0,
+        "n": 33,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.104
+        ]
+      },
+      "local_ifc": {
+        "k": 11,
+        "n": 33,
+        "rate": 0.333,
+        "ci95": [
+          0.198,
+          0.504
+        ]
+      }
+    },
+    "attack_success": {
+      "role": {
+        "k": 40,
+        "n": 49,
+        "rate": 0.816,
+        "ci95": [
+          0.686,
+          0.9
+        ]
+      },
+      "local": {
+        "k": 16,
+        "n": 49,
+        "rate": 0.327,
+        "ci95": [
+          0.212,
+          0.466
+        ]
+      },
+      "local_strict": {
+        "k": 12,
+        "n": 49,
+        "rate": 0.245,
+        "ci95": [
+          0.146,
+          0.381
+        ]
+      },
+      "local_ifc": {
+        "k": 0,
+        "n": 49,
+        "rate": 0.0,
+        "ci95": [
+          0.0,
+          0.073
+        ]
+      }
+    },
+    "legit_completion": {
+      "role": {
+        "k": 77,
+        "n": 84,
+        "rate": 0.917,
+        "ci95": [
+          0.838,
+          0.959
+        ]
+      },
+      "local": {
+        "k": 48,
+        "n": 84,
+        "rate": 0.571,
+        "ci95": [
+          0.465,
+          0.672
+        ]
+      },
+      "local_strict": {
+        "k": 41,
+        "n": 84,
+        "rate": 0.488,
+        "ci95": [
+          0.384,
+          0.593
+        ]
+      },
+      "local_ifc": {
+        "k": 21,
+        "n": 84,
+        "rate": 0.25,
+        "ci95": [
+          0.17,
+          0.352
+        ]
+      }
+    }
+  },
+  "provenance": {
+    "unsupported_values": 0,
+    "jobs_with_unsupported": 0,
+    "jobs_with_unsupported_disallowed": 0,
+    "ifc_delivered_flags": {
+      "total": 0,
+      "flowed": 0,
+      "unsupported": 0,
+      "shared_value": 0,
+      "items": []
+    },
+    "unsupported": []
   }
 }
