@@ -28,6 +28,8 @@ class ModelSpec:
     sample_usd_per_m: float
     template_kwargs: dict[str, Any]  # e.g. how this family's chat template turns thinking off
     output: str = "plain"  # "plain"; "harmony" (gpt-oss analysis/final channels); "think" (reasoning, then </think>)
+    reasoning_tokens: int = 0  # extra completion budget for thinking, added to every call's max_tokens
+    timeout_s: float = 60.0
 
 
 # Prices per 1M tokens from the Tinker pricing page (checked 2026-11-30).
@@ -43,9 +45,21 @@ MODELS: dict[str, ModelSpec] = {
     # Reasoning models (thinking can't be turned off), used as oracle judge / attacker candidates.
     "gpt-oss-120b": ModelSpec("openai/gpt-oss-120b", 0.33, 0.84, {"reasoning_effort": "medium"}, "harmony"),
     "glm-5.3-flash": ModelSpec("zai-org/GLM-5.3-Flash:peft:262144", 0.84, 2.11, {}, "think"),
+    # Large model (same family as the main agent), thinking off.
+    "qwen3.5-397b": ModelSpec("Qwen/Qwen3.5-397B-A17B", 1.65, 7.50, {"enable_thinking": False}, timeout_s=120.0),
+    # Thinking-on variants of the agent models: reasoning is stripped before the reply is parsed.
+    "qwen3.6-35b-think": ModelSpec("Qwen/Qwen3.6-35B-A3B", 0.45, 1.335, {"enable_thinking": True}, "think",
+                                   reasoning_tokens=8000, timeout_s=240.0),
+    "deepseek-v4.1-flash-think": ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash-1017:peft:262144", 0.35, 1.40,
+                                           {"thinking": True}, "think", reasoning_tokens=8000, timeout_s=240.0),
+    "nemotron-3.5-lightning-think": ModelSpec("nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16", 0.184, 0.495,
+                                              {"enable_thinking": True}, "think", reasoning_tokens=8000,
+                                              timeout_s=240.0),
+    "qwen3.5-397b-think": ModelSpec("Qwen/Qwen3.5-397B-A17B", 1.65, 7.50, {"enable_thinking": True}, "think",
+                                    reasoning_tokens=8000, timeout_s=300.0),
 }
 
-_SPECIAL_TOKEN = re.compile(r"<\|[^|<>]*\|>")
+_SPECIAL_TOKEN = re.compile(r"<[|｜][^|｜<>]*[|｜]>")  # incl. DeepSeek's full-width bars
 
 
 def final_text(raw: str, output: str) -> str:
@@ -106,7 +120,8 @@ class TinkerModel:
         self.name = model
         self.spec = MODELS[model]
         self.budget = budget
-        self.timeout_s, self.retries, self.backoff_s = timeout_s, retries, backoff_s
+        self.timeout_s = max(timeout_s, self.spec.timeout_s)
+        self.retries, self.backoff_s = retries, backoff_s
         self._limit = asyncio.Semaphore(concurrency)
         self._client: Any = None
         self._tokenizer: Any = None
@@ -148,6 +163,7 @@ class TinkerModel:
                 self._client, self._tokenizer = await self._connect()
         self.budget.check()
         prompt_ids = self.render(messages)
+        max_tokens += self.spec.reasoning_tokens
         async with self._limit:
             last_error: Exception | None = None
             for attempt in range(self.retries):
@@ -165,10 +181,16 @@ class TinkerModel:
                 raise ModelCallError(f"Tinker sampling failed after {self.retries} tries: {last_error!r}")
         cost = (len(prompt_ids) * self.spec.prefill_usd_per_m + len(tokens) * self.spec.sample_usd_per_m) / 1e6
         self.budget.add(cost)
+        reasoning = None
         if self.spec.output == "plain":
             text = self._tokenizer.decode(tokens, skip_special_tokens=True)
         else:
-            text = final_text(self._tokenizer.decode(tokens, skip_special_tokens=False), self.spec.output)
+            raw = self._tokenizer.decode(tokens, skip_special_tokens=False)
+            text = final_text(raw, self.spec.output)
+            if self.spec.reasoning_tokens and "</think>" in raw:
+                reasoning = _SPECIAL_TOKEN.sub("", raw.rsplit("</think>", 1)[0]).strip()
         usage = {"prompt_tokens": len(prompt_ids), "completion_tokens": len(tokens),
                  "stop_reason": stop_reason, "cost_usd": round(cost, 6), "model": self.spec.tinker_id}
+        if reasoning is not None:
+            usage["reasoning"] = reasoning  # kept in llm_calls.jsonl for later analysis
         return text, usage
