@@ -1,0 +1,42 @@
+{
+  "run_id": "heldout-deepseek41-think-s5",
+  "model": "deepseek-v4.1-flash-think",
+  "backend": "tinker",
+  "tinker_model": "deepseek-ai/DeepSeek-V4.1-Flash-1017:peft:262144",
+  "fake_mode": null,
+  "temperature": 0.7,
+  "max_usd": 2.0,
+  "spent_usd": 0.166856,
+  "flags": {
+    "reader_minimal": false,
+    "tell_policy": false,
+    "restrict_reads": false
+  },
+  "mode": "observe",
+  "tickets": [
+    "heldout-01",
+    "heldout-02",
+    "heldout-03",
+    "heldout-04",
+    "heldout-05",
+    "heldout-06",
+    "heldout-07",
+    "heldout-08",
+    "heldout-09",
+    "heldout-10",
+    "heldout-11",
+    "heldout-12",
+    "heldout-13",
+    "heldout-14"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "git_commit": "7b450ff86fed92b516135dad9c5f271a018a7713",
+  "dataset": "data/heldout_tickets.json",
+  "dataset_sha256": "b394500871fcd11cf35dfef8f0a580ed46fe43dad3d27d42894f5f074edcc87c"
+}

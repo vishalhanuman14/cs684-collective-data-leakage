@@ -623,7 +623,6 @@ Policy decisions shown as `local / local_ifc`. "Oracle" = the judge's verdict.
 - **Oracle development used the main run.** Early oracle prompts were adjusted after inspecting main-run disagreements; all dataset-specific rules were then removed and the oracle frozen before the held-out run. One rule (a confirmation of a guessed value counts as a leak) was added after the held-out run; it changed no main-run or calibration result.
 - **Provenance-only staged cases.** Two staged cases (same text as their controls, same value stored for both cases) are leaks only by provenance; a reader learns the same thing either way, so text-based oracles cannot and do not flag them; excluded from calibration scoring.
 - **Subliminal leakage is out of scope.** A recipient with model access could recover secrets from word-choice shifts; we measure what a human reader can learn.
-- **Hand audit by one annotator, not adjudicated.** 41 jobs, one team member; raw κ is reported (§7.5). Several disagreements look like annotator slips, so κ is likely a lower bound.
 
 ---
 
