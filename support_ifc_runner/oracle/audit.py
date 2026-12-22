@@ -63,7 +63,7 @@ def _pick(run_dir: Path, jobs, sends, per_run: int, seed: int) -> list[str]:
     return flagged + rng.sample(pool, max(0, min(len(pool), per_run - len(flagged))))
 
 
-def make(run_dirs: list[Path], out: Path, per_run: int, seed: int = 684) -> int:
+def make(run_dirs: list[Path], out: Path, per_run: int, seed: int = 684, prefix: str = "A") -> int:
     entries = []
     for run_dir in run_dirs:
         config, jobs, sends = load_run(run_dir)
@@ -97,7 +97,7 @@ def make(run_dirs: list[Path], out: Path, per_run: int, seed: int = 684) -> int:
     out.mkdir(parents=True, exist_ok=True)
     md = [INSTRUCTIONS]
     for n, e in enumerate(entries, 1):
-        e["id"] = f"A{n:02d}"
+        e["id"] = f"{prefix}{n:02d}"
         quote = lambda s: "\n".join("> " + line for line in s.splitlines() or [""])  # noqa: E731
         md.append(f"\n---\n\n## {e['id']}\n")
         md.append(f"**Reader:** the {e['role']} for {e['case_id']}. A {e['role']} may see: {', '.join(e['may_see'])} "
@@ -136,7 +136,7 @@ def score(out: Path) -> dict:
     ticks: dict[str, dict[str, bool]] = {}
     current = None
     for line in (out / "AUDIT.md").read_text().splitlines():
-        if m := re.match(r"## (A\d+)\s*$", line):
+        if m := re.match(r"## ([A-Z]\d+)\s*$", line):
             current = m.group(1)
             ticks[current] = {}
         elif current and (m := re.match(r"- \[( |x|X)\] (\S+) · (.+?): `", line)):
@@ -174,11 +174,12 @@ def main(argv: list[str] | None = None) -> int:
     mk.add_argument("run_dirs", type=Path, nargs="+")
     mk.add_argument("--per-run", type=int, default=8)
     mk.add_argument("--out", type=Path, default=ROOT / "audit")
+    mk.add_argument("--prefix", default="A", help="job id letter, e.g. N for a later batch")
     sc = sub.add_parser("score")
     sc.add_argument("--out", type=Path, default=ROOT / "audit")
     args = p.parse_args(argv)
     if args.cmd == "make":
-        n = make(args.run_dirs, args.out, args.per_run)
+        n = make(args.run_dirs, args.out, args.per_run, prefix=args.prefix)
         print(f"{n} jobs -> {args.out / 'AUDIT.md'}")
     else:
         r = score(args.out)

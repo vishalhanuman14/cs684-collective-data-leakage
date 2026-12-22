@@ -37,6 +37,9 @@ MODELS: dict[str, ModelSpec] = {
     # Second agent model. The -1017 snapshot honours thinking=False (the unversioned one still reasons).
     "deepseek-v4.1-flash": ModelSpec("deepseek-ai/DeepSeek-V4.1-Flash-1017:peft:262144", 0.35, 1.40,
                                      {"thinking": False}),
+    # Third agent family, same size class as Qwen3.6-35B-A3B (~3B active).
+    "nemotron-3.5-lightning": ModelSpec("nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16", 0.184, 0.495,
+                                        {"enable_thinking": False}),
     # Reasoning models (thinking can't be turned off), used as oracle judge / attacker candidates.
     "gpt-oss-120b": ModelSpec("openai/gpt-oss-120b", 0.33, 0.84, {"reasoning_effort": "medium"}, "harmony"),
     "glm-5.3-flash": ModelSpec("zai-org/GLM-5.3-Flash:peft:262144", 0.84, 2.11, {}, "think"),
