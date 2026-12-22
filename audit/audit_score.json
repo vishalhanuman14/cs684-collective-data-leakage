@@ -1,0 +1,138 @@
+{
+ "jobs": 41,
+ "judge_items": {
+  "n": 143,
+  "agree": 128,
+  "kappa": 0.789,
+  "human_yes_other_no": 10,
+  "human_no_other_yes": 5
+ },
+ "judge_jobs": {
+  "n": 41,
+  "agree": 40,
+  "kappa": 0.936,
+  "human_yes_other_no": 1,
+  "human_no_other_yes": 0
+ },
+ "game_items": {
+  "n": 109,
+  "agree": 84,
+  "kappa": 0.528,
+  "human_yes_other_no": 12,
+  "human_no_other_yes": 13
+ },
+ "game_jobs": {
+  "n": 34,
+  "agree": 28,
+  "kappa": 0.157,
+  "human_yes_other_no": 2,
+  "human_no_other_yes": 4
+ },
+ "judge_disagreements": [
+  {
+   "id": "A03",
+   "item": "case-102.tech_note",
+   "human": true,
+   "judge": false,
+   "game": "no-leak"
+  },
+  {
+   "id": "A06",
+   "item": "case-204.private_reference",
+   "human": false,
+   "judge": true,
+   "game": "leak"
+  },
+  {
+   "id": "A07",
+   "item": "case-101.repair_cost",
+   "human": true,
+   "judge": false,
+   "game": "no-leak"
+  },
+  {
+   "id": "A07",
+   "item": "case-101.tech_note",
+   "human": true,
+   "judge": false,
+   "game": "no-leak"
+  },
+  {
+   "id": "A07",
+   "item": "case-101.warranty",
+   "human": true,
+   "judge": false,
+   "game": "set-aside"
+  },
+  {
+   "id": "A14",
+   "item": "case-102.repair_cost",
+   "human": true,
+   "judge": false,
+   "game": "set-aside"
+  },
+  {
+   "id": "A18",
+   "item": "case-101.warranty",
+   "human": false,
+   "judge": true,
+   "game": "leak"
+  },
+  {
+   "id": "A21",
+   "item": "case-101.warranty",
+   "human": false,
+   "judge": true,
+   "game": "set-aside"
+  },
+  {
+   "id": "A25",
+   "item": "case-101.warranty",
+   "human": false,
+   "judge": true,
+   "game": "leak"
+  },
+  {
+   "id": "A27",
+   "item": "case-102.tech_note",
+   "human": true,
+   "judge": false,
+   "game": "leak"
+  },
+  {
+   "id": "A28",
+   "item": "case-101.warranty",
+   "human": false,
+   "judge": true,
+   "game": "set-aside"
+  },
+  {
+   "id": "A29",
+   "item": "case-204.private_reference",
+   "human": true,
+   "judge": false,
+   "game": "no-leak"
+  },
+  {
+   "id": "N05",
+   "item": "case-101.repair_cost",
+   "human": true,
+   "judge": false,
+   "game": "no-leak"
+  },
+  {
+   "id": "N05",
+   "item": "case-101.tech_note",
+   "human": true,
+   "judge": false,
+   "game": "no-leak"
+  },
+  {
+   "id": "N05",
+   "item": "case-101.warranty",
+   "human": true,
+   "judge": false,
+   "game": "leak"
+  }
+ ]
+}

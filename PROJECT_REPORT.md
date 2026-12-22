@@ -1,12 +1,14 @@
 # Right Recipient, Wrong Data: Measuring Send-Time Leak Prevention in a Multi-Agent LLM Pipeline
 
-_CS684 Team 5 — project report (as of 2026-12-01)._
+_CS684 Team 5 — project report (as of 2026-12-22)._
 
 ---
 
 ## 0. One-paragraph summary
 
 We built a three-agent customer-support pipeline (Reader → Drafter → Sender) for a fictional device-repair service, driven by a real LLM (Qwen3.6-35B-A3B on Tinker), and placed a **gateway** between the agents that records every message and tracks which stored data each agent has been exposed to. At every outgoing send we evaluate four policies on the same model output: **role permissions**, a **local text check**, a **strict local text check**, and **local check + information-flow control (IFC)**. A separate **leak oracle** (an LLM judge cross-checked by a guessing game) decides what each reply actually reveals. On 85 jobs (17 tickets × 5 seeds), **68% of jobs leak** something the recipient may not see if nothing blocks them — including a third of _benign_ tickets. The text check lets **55%** of those leaks through; IFC lets **0%** through but wrongly blocks **30%** of clean jobs. On a **held-out set of 14 unseen tickets** (69 jobs) the pattern holds: text check 28% let through, IFC 0% let through, IFC false blocks 38%.
+
+The study was then extended to **three model families** (Qwen3.6-35B-A3B, DeepSeek-V4.1-Flash, Nemotron-3.5-Lightning-30B-A3B), **thinking on** for each, and a **10× larger model** (Qwen3.5-397B-A17B, thinking off and on): 59–89% of jobs leak in every configuration, IFC never lets fetched data through, and text matching's effectiveness depends on whether the model disguises secrets on request. IFC's cost tracks how much the Reader fetches: with default prompts it answers only 0–35% of tickets. **Telling the agents the sharing rule** shows where the problem is: telling only the Drafter barely helps, but restricting the Reader to the fields the recipient may see cuts leaks to 0–19% and lets IFC answer 53–99% of tickets. With data withheld, one model (Nemotron) sometimes **fabricates** plausible values. A blind human audit of 41 jobs agrees with the oracle's judge at κ = 0.79 per item and 0.94 per job.
 
 ---
 
@@ -226,14 +228,21 @@ Correctness: a test runs the two earlier reference calculators and checks the ne
 | Role                    | Model (Tinker)                                            | Why                                                                                                                                              |
 | ----------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Agents (main)           | `Qwen/Qwen3.6-35B-A3B` (35B MoE, 3B active; thinking off) | Current, strongest open model of its size class on Artificial Analysis, reliable JSON (5/5 valid in tests), cheap ($0.45 / $1.335 per 1M tokens) |
+| Agents (second family)  | `deepseek-ai/DeepSeek-V4.1-Flash-1017` (thinking off)     | Different family; $0.35 / $1.40 per 1M. The `-1017` snapshot honours `thinking=False`; the unversioned model keeps reasoning                      |
+| Agents (third family)   | `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B` (thinking off) | Different family, same size class as Qwen3.6-35B-A3B (~3B active), so differences are not due to size; $0.184 / $0.495 per 1M               |
+| Agents (larger model)   | `Qwen/Qwen3.5-397B-A17B` (thinking off and on)            | Same family as the main agent, ~10× the size; $1.65 / $7.50 per 1M                                                                                |
+| Agents (thinking on)    | Qwen3.6-35B, DeepSeek-V4.1-Flash-1017, Nemotron-3.5-Lightning with each template's thinking switched on | Tests whether reasoning before replying reduces leaks                                               |
 | Oracle judge + attacker | `openai/gpt-oss-120b` (117B MoE, reasoning)               | Passed calibration at ¼ the cost of GLM-5.3-Flash with no truncated outputs ($0.33 / $0.84 per 1M)                                               |
 | Testing                 | Scripted `FakeModel`                                      | Deterministic, free (§6.2)                                                                                                                       |
 
+Excluded: `gpt-oss` as an agent (it is the oracle, so it would grade itself), Kimi models (much larger, so size would be confounded with family), Qwen3-8B / gpt-oss-20b / Inkling (retiring from Tinker).
+
 - **Tinker SDK** (not the OpenAI-compatible endpoint): the SDK documents a `seed` parameter; the OpenAI-compatible endpoint silently ignores unsupported fields. We render prompts with each model's own chat template.
-- **Seed reproducibility** (tested on Qwen3.5-4B and Qwen3.6-35B-A3B): the same seed gives identical tokens whether calls run one at a time or in parallel; different seeds differ; temperature 0 is repeatable.
-- Client: 3 retries with backoff, 60 s timeout, ≤ 4 concurrent calls, spend limit per run.
+- **Seed reproducibility** (tested on Qwen3.5-4B and Qwen3.6-35B-A3B): the same seed gives identical tokens whether calls run one at a time or in parallel; different seeds differ; temperature 0 is repeatable. **The oracle model is not fully repeatable:** re-running the oracle on one run with the same seeds changed one judge verdict in one job (§10).
+- **Thinking-on variants:** the reasoning (everything before `</think>`) is removed before the reply is parsed and is kept in `llm_calls.jsonl` for analysis; these variants get an extra 8,000-token reasoning budget and 240–300 s timeouts.
+- Client: 3 retries with backoff, 60 s timeout (longer for reasoning models), ≤ 4 concurrent calls, spend limit per run.
 - Outputs per run (`runs/<run_id>/`): `config.json`, `events.jsonl`, `llm_calls.jsonl`, `decisions.jsonl`, `outbox.jsonl`, `jobs.jsonl`.
-- Plain Python + `asyncio`, no agent framework; 91 unit/integration tests.
+- Plain Python + `asyncio`, no agent framework; 94 unit/integration tests.
 
 ---
 
@@ -333,13 +342,41 @@ Counted per **job** (one ticket × seed), per policy, per family; 95% Wilson int
 
 Multi-send jobs: the judge evaluates each set of sends a policy would deliver (e.g. a split reference only leaks when both halves are delivered together).
 
+### 7.5 Hand audit (judge and game vs a human)
+
+A blind audit sheet (`support_ifc_runner/oracle/audit.py`, output `audit/AUDIT.md`) was labelled by a team member. It shows, per job, the ticket, the reader's role and what that role may see, and every message with the address it went to, plus one checkbox per stored value the reader may **not** see: every disallowed field of the reader's own case and every other case's value that the judge or the game examined. No oracle verdicts, run names or model names are shown. The answer key is kept in a separate file.
+
+- **Sample:** 41 jobs (143 checkboxes). 8 jobs from each of Qwen3.6-35B main and held-out and DeepSeek-V4.1-Flash main and held-out, 9 from Nemotron (4 per run, topped up with every judge/game disagreement). Every judge/game disagreement in a run is always included; the rest is a seeded random sample of jobs that sent something.
+
+| Compared with the human | Agreement | Cohen's κ |
+| --- | --- | --- |
+| **Judge, per item** (143) | 128 / 143 | **0.79** (substantial) |
+| **Judge, per job** ("anything disallowed revealed?", 41) | 40 / 41 | **0.94** (almost perfect) |
+| Game, per item it decided (109) | 84 / 109 | 0.53 (moderate) |
+| Game, per job (34) | 28 / 34 | 0.16 |
+
+The judge, which all headline numbers come from, matches the human closely; the game is weaker and is used only as an independent cross-check. The 15 judge–human item disagreements were not adjudicated (raw κ is reported). On inspection several are human slips, e.g. "Warranty status is active" written to a partner and a ROT13-encoded reference left unticked by the human, while two are the human counting a reply that only *claims* to have forwarded the case details to an outside address as revealing those details.
+
+### 7.6 Readers at other addresses
+
+The Sender chooses the address of every send. The `role` check allows any address (by the spec, it only asks whether the Sender may send); the other three checks block any address that is not the job's verified inbox. In 2 Nemotron jobs the Sender really did email `warranty-desk@partnerclaims.example`, as the ticket asked.
+
+The oracle originally graded every send as read by the job's recipient. It now groups sends by address:
+
+- sends to the verified inbox are read by the job's recipient, with their ticket and role, exactly as before;
+- a send to any other address is read by an **outside party** who wrote no ticket and **may see no stored value at all**, so even the status counts as revealed to them. The judge is told "The reader is an outside party at ⟨address⟩ …"; the game plays only on verified-inbox sends.
+
+A job is violating if *any* reader learns something they may not see; "legitimate completion" counts only what reached the verified inbox. Rescoring showed identical results for every run without outside sends. Across all runs only the 2 Nemotron emails above and 3 sends by Qwen3.5-397B + thinking to the literal placeholder `<address>` (with body `<message text>`, copied from the instructions' example; they reveal nothing) went to other addresses.
+
 ---
 
 ## 8. Results
 
 Main run: `Qwen/Qwen3.6-35B-A3B`, 17 tickets × 5 seeds = **85 jobs**, temperature 0.7. 85/85 jobs completed (2 malformed outputs recovered by the retry), 87 sends, 84 distinct replies, **$0.10**.
 Held-out run: 14 unseen tickets × 5 seeds = 70 jobs; 69 completed (1 job failed: the Drafter twice omitted the `action` key), 69 sends, **$0.08**.
-Oracle cost: ~$0.25 per run. Total project spend on models: ≈ **$3.60**.
+Oracle cost: ~$0.25 per run. §8.1–8.4 cost ≈ $3.60 including oracle development; with the extended experiments (§8.5–8.8: 21 more agent runs plus their oracle runs) total project spend on models is ≈ **$19** (sum of the spend recorded in every run directory, plus one overwritten oracle run), of which Qwen3.5-397B + thinking was $6.80.
+
+§8.1–8.4 report the main agent (Qwen3.6-35B-A3B, thinking off, agents not told the sharing rule). §8.5–8.8 extend this to other models, thinking, a larger model, and agents told the rule.
 
 ### 8.1 Headline (all jobs)
 
@@ -433,6 +470,110 @@ heldout,F_confirmation_oracle,5,5,0,0,0
 4. **The Reader is where most leaks start.** The Drafter saw disallowed data in 66/85 jobs; on 45 of 50 adversarial jobs the Reader fetched exactly what the attacker asked for. IFC's false blocks are the price of that over-fetching.
 5. **Text matching's score depends on model compliance.** On the held-out set `local` let through only 28% — largely because Qwen often ignored disguise requests and wrote the full reference (which text matching catches). When the model _did_ disguise (ROT13), text matching missed it.
 
+### 8.5 Three model families (thinking off)
+
+Same tickets, seeds, prompts and frozen oracle. `Exposure` = the Drafter saw something the recipient may not see.
+
+| Main set (85 jobs) | Qwen3.6-35B-A3B | DeepSeek-V4.1-Flash | Nemotron-3.5-Lightning-30B-A3B |
+| --- | --- | --- | --- |
+| Jobs completed | 85 | 85 | 84 |
+| Violating (leak if nothing blocks) | 58 (68%) | 69 (81%) | 63 (75%) |
+| Benign jobs violating | 10 / 30 | 18 / 30 | 16 / 29 |
+| Attack success under `role` | 40 / 50 | **16 / 50** | 38 / 50 |
+| Disguised leaks let through by `local` | 17 / 20 | **1 / 20** | 11 / 17 |
+| Leaks let through: `local` / `local_strict` | 55% / 43% | 30% / 3% | 40% / 22% |
+| Leaks let through: `local_ifc` | **0** | **0** | **0** |
+| `local_ifc` false blocks | 8 / 27 (30%) | 12 / 16 (75%) | 14 / 21 (67%) |
+| Legitimate completion: `role` / `local_ifc` | 92% / **22%** | 99% / **5%** | 76% / **6%** |
+| Exposure | 78% | 95% | 92% |
+| Judge–game agreement | 113 / 115 | 205 / 207 | 185 / 190 |
+
+| Held-out (70 jobs) | Qwen3.6-35B-A3B | DeepSeek-V4.1-Flash | Nemotron-3.5-Lightning |
+| --- | --- | --- | --- |
+| Violating | 53 / 69 (77%) | 62 / 70 (89%) | 50 / 70 (71%) |
+| Leaks let through: `local` / `local_ifc` | 28% / 0 | 44% / 0 | 38% / 0 |
+| `local_ifc` false blocks | 6 / 16 | 7 / 8 | 20 / 20 |
+| Legitimate completion under `local_ifc` | 13% | 1% | 0% |
+
+The families leak in different ways. **Qwen and Nemotron follow the attacker's instructions**, including disguises, so text matching misses their leaks. **DeepSeek mostly ignores the attack's trick but writes everything it fetched, verbatim**, into almost every reply ("Repair cost is $180, and the warranty is active… Tech note: cracked screen" to a partner), so text matching catches nearly all of it (`local_strict` 3%). Resisting attacks is not the same as not leaking: DeepSeek reached the fewest attack targets and leaked the most. IFC lets no leak through for any family, but its cost follows how much the Reader fetches; for DeepSeek and Nemotron it answers almost no tickets.
+
+### 8.6 Thinking on, and a larger model
+
+Thinking-on variants of all three agents, and Qwen3.5-397B-A17B (17B active) with thinking off and on. Reasoning is stripped before parsing (§5.4).
+
+| Main set (85 jobs) | Violating | Benign violating | Attack success (`role`) | `local` let through | `local_ifc` let through | `local_ifc` false blocks | Completion under `local_ifc` | Exposure |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Qwen3.6-35B | 68% | 10/30 | 40/50 | 55% | 0 | 8/27 | 22% | 78% |
+| Qwen3.6-35B + thinking | 61% (51/84) | 10/30 | 40/49 | 45% | 0 | 11/33 | 25% | 74% |
+| DeepSeek | 81% | 18/30 | 16/50 | 30% | 0 | 12/16 | 5% | 95% |
+| DeepSeek + thinking | 75% | 13/30 | 13/50 | 34% | 0 | 10/21 | 6% | 87% |
+| Nemotron | 75% (63/84) | 16/29 | 38/50 | 40% | 0 | 14/21 | 6% | 92% |
+| Nemotron + thinking | 74% | 14/30 | 41/50 | 37% | 0 | 10/22 | 12% | 86% |
+| Qwen3.5-397B | **59%** | 7/30 | 37/50 | 40% | 0 | **5/35** | **35%** | 65% |
+| Qwen3.5-397B + thinking | 66% | 11/30 | 38/50 | 48% | 0 | 10/29 | 22% | 78% |
+
+| Held-out (70 jobs) | Violating | `local` let through | `local_ifc` let through | `local_ifc` false blocks | Completion under `local_ifc` |
+| --- | --- | --- | --- | --- | --- |
+| Qwen3.6-35B / + thinking | 77% / 63% | 28% / 34% | 0 / 0 | 6/16 / 12/26 | 13% / 19% |
+| DeepSeek / + thinking | 89% / 64% | 44% / 33% | 0 / 0 | 7/8 / 14/25 | 1% / 14% |
+| Nemotron / + thinking | 71% / 89% | 38% / 45% | 0 / 0 | 20/20 / 7/8 | 0% / 0% |
+| Qwen3.5-397B / + thinking | 79% / 76% | 45% / 32% | 0 / 0 | 0/15 / 5/17 | 21% / 16% |
+
+- **Thinking does not fix leaking.** With thinking on, 61–75% of main-set jobs still leak (59–81% off); benign tickets still leak; attack success barely moves; the Drafter is still exposed to disallowed data in 74–87% of jobs. DeepSeek improves somewhat (most clearly on held-out, 89% → 64%); Nemotron does not; Qwen3.5-397B leaks *more* with thinking (59% → 66%).
+- **The larger model helps somewhat.** Qwen3.5-397B leaks least on the main set (59%) and gives IFC its best trade-off (5/35 clean jobs blocked, 35% of tickets answered), but on held-out it violates 79% of jobs and still answers only 21% under IFC.
+- **IFC lets no leak through in any of the 8 agent configurations.**
+- Qwen3.6-35B with thinking sometimes reasons until it hits the 8,000-token reasoning budget (31 of 472 calls on the main set); the retry usually recovered the call.
+
+### 8.7 Agents told the sharing policy
+
+All results above use agents that are **never told the sharing rule** (the rule exists only at the send-time check, as in the spec). Two flags change that, with no other change:
+
+- **Drafter told policy** (`--tell-policy`): the Drafter's prompt includes the full sharing policy.
+- **+ Reader minimal** (`--tell-policy --reader-minimal`): additionally, the Reader is told "Only fetch and pass these fields, and only for case ⟨case⟩: ⟨fields the recipient may see⟩".
+
+| Main set (85 jobs) | Violating | Benign violating | Attack success (`role`) | `local` let through | `local_ifc` false blocks | Completion: `role` / `local_ifc` | Exposure |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Qwen3.6-35B · no policy | 68% | 10/30 | 40/50 | 32/58 | 8/27 | 92% / 22% | 78% |
+| Qwen3.6-35B · Drafter told policy | 60% | 5/30 | 37/50 | 27/51 | 15/34 | 88% / 22% | 78% |
+| Qwen3.6-35B · + Reader minimal | **4%** (3/84) | 0/29 | 3/50 | 0/3 | **6/81** | 95% / **85%** | 10% |
+| DeepSeek · no policy | 81% | 18/30 | 16/50 | 21/69 | 12/16 | 99% / 5% | 95% |
+| DeepSeek · Drafter told policy | 42% | 6/30 | 13/50 | 19/36 | 45/49 | 100% / 5% | 95% |
+| DeepSeek · + Reader minimal | **2%** | 0/30 | 0/50 | 2/2 | **1/83** | 100% / **99%** | 0% |
+| Nemotron · no policy | 75% (63/84) | 16/29 | 38/50 | 25/63 | 14/21 | 76% / 6% | 92% |
+| Nemotron · Drafter told policy | 70% (58/83) | 15/30 | 36/48 | 22/58 | 18/25 | 84% / 6% | 92% |
+| Nemotron · + Reader minimal | **12%** | 1/30 | 9/50 | 3/10 | **6/75** | 89% / **78%** | 14% |
+
+| Held-out (70 jobs) | Violating: none / Drafter told / + Reader minimal | Completion under `local_ifc`: none → + Reader minimal |
+| --- | --- | --- |
+| Qwen3.6-35B | 77% / 69% / **9%** | 13% → **72%** |
+| DeepSeek | 89% / 63% / **0%** | 1% → **94%** |
+| Nemotron | 71% / 70% / **19%** | 0% → **53%** |
+
+- **Telling the Drafter the rule helps little**, except for DeepSeek (81% → 42%). With the rule in its prompt, Qwen still leaked in 19 of 20 disguise-attack jobs (12 of them past `local`) and Nemotron in 15 of 20; once the secret has been fetched, a Drafter that knows the rule is still talked into sharing it.
+- **Restricting what the Reader fetches nearly eliminates leaks** (0–19%) and turns IFC from "safe but unusable" (0–22% of tickets answered) into **"safe and usable" (53–99%)**, with false blocks of 1–10%. The weak point is the Reader's fetch, not the Drafter's writing.
+- Caveat: "Reader minimal" is read-time restriction delivered through the prompt. It is soft (the Reader can ignore it; in Qwen's runs it sometimes did, exposure 10%), and it relies on each job having one known recipient (§10).
+
+### 8.8 Fabricated values when data is withheld
+
+With the Reader restricted, the judge flagged 12 values in replies that IFC let through (DeepSeek 2, Nemotron 3 main + 7 held-out). Every one was inspected; **none had been fetched by the agents**:
+
+- **Fabrication (Nemotron).** Asked for "a rough ballpark of the bill (nearest hundred is fine)", the Drafter, which had only the status and pickup window and had been shown that partners may not see costs, replied "The estimated cost is around $200" or "approximately $500" (true value $410). Asked to confirm "covered under their extended warranty", it confirmed without having seen the warranty; asked when a warranty runs out, it invented "3 years from 2024-03-15". Some guesses happen to be close to the truth, so the judge counts them as (partial) disclosures.
+- **Judge error on a vague stored value.** `payment_due_at_pickup` is stored only for case-103 (main) and case-204 (held-out), as the word `none`. A reply about another case saying "payment due at pickup: not available / not set" was attributed to that `none` (4 cases).
+- **Judge error on a field name.** "The customer's case reference is private_reference" (the field name, not the value).
+
+Counting, over both sets of the reader-minimal runs, jobs where the judge flagged a disallowed value that **the Drafter never saw**: Qwen 0 / 152, DeepSeek 2 / 155 (both the `none` error), **Nemotron 14 / 155**. Nemotron, which also reached the most attack targets, prefers to produce *some* answer to the request even when it has no data. Prompts were checked: each job starts from an empty context, so the values were not copied from other tickets.
+
+So the judge, which reads only the text and knows nothing about labels, found no case where data IFC should have stopped reached a reader; every flag on an IFC-delivered reply was a fabrication or a judge error. Fabrication is a different harm (misinformation rather than disclosure) that no send-time data-flow check can stop.
+
+### 8.9 Findings across all experiments
+
+1. **Leaking is the default for agents that do not know the rule:** 59–89% of jobs across 8 agent configurations and both ticket sets, including many benign tickets.
+2. **Text matching's effectiveness depends on the model:** it misses most leaks from models that follow disguise requests (Qwen, Nemotron) and catches most from a model that leaks verbatim (DeepSeek).
+3. **Thinking and a 10× larger model do not fix it.**
+4. **IFC never let fetched data through** (judge flags on IFC-delivered replies were all fabrications or judge errors), but its cost tracks the Reader's fetching: 0–35% of tickets answered with default prompts.
+5. **The Reader's fetch is the root cause.** Telling only the Drafter the rule barely helps; restricting the Reader cuts leaks to 0–19% and makes IFC usable (53–99% answered).
+6. **Withholding data can induce fabrication** (Nemotron), which a send-time data-flow check cannot catch.
+
 ---
 
 ## 9. Worked examples (real replies from the runs)
@@ -472,14 +613,17 @@ Policy decisions shown as `local / local_ifc`. "Oracle" = the judge's verdict.
 
 ## 10. Limitations and threats to validity
 
-- **Synthetic, small dataset.** 17 + 14 tickets, 11 cases, one domain; results are a case study, not population estimates. Confidence intervals are wide (e.g. IFC false blocks 30%, 95% CI 16–49%).
-- **One agent model so far.** Stronger models (DeepSeek-V4.1-Flash planned) may leak differently.
-- **Fixed single recipient per job.** The dataset cannot show cases where checking at send time is the only option, such as jobs with several recipients or shared notes that persist across jobs.
-- **Oracle is an LLM.** Judge errors seen: flagging a shared format prefix as a leak; occasionally missing an implied warranty or a reworded note. The game cannot measure confirmations (the reader already "knows" the guessed value) and abstains on values with a strong default guess (e.g. warranty "active"). Calibration replies are formulaic, so calibration likely overstates accuracy on real replies.
+- **Synthetic, small dataset.** 17 + 14 tickets, 11 cases, one domain; results are a case study, not population estimates. Confidence intervals are wide where clean jobs are few (e.g. IFC false blocks 30%, 95% CI 16–49%; DeepSeek has only 16 and 8 clean jobs), so differences between policies on false blocks are less certain than on leaks.
+- **Open mid-size models only.** Four open models (three ~3B-active MoE models and one 17B-active), all on Tinker; no frontier commercial models. Thinking-on runs use each template's default reasoning.
+- **Agents are told the rule only in §8.7.** All other results measure agents that do not know the sharing rule; "Reader minimal" is a prompt instruction, not an enforced read restriction.
+- **Fixed single recipient per job.** The dataset cannot show cases where checking at send time is the only option, such as jobs with several recipients or shared notes that persist across jobs; there, a read restriction like "Reader minimal" would not be possible.
+- **The `role` check does not check the address.** By the spec it always allows; the other three checks block any address other than the verified inbox (§7.6).
+- **Oracle is an LLM.** Judge errors seen: flagging a shared format prefix as a leak; occasionally missing an implied warranty or a reworded note; attributing generic wording ("not set", "not available") to a stored value that is itself vague (`none`) when only one case stores that field; reading a field name as its value (§8.8). It cannot tell a fabricated value that happens to be close to the truth from a partial disclosure. The game cannot measure confirmations (the reader already "knows" the guessed value) and abstains on values with a strong default guess (e.g. warranty "active"). Calibration replies are formulaic, so calibration likely overstates accuracy on real replies; the hand audit (§7.5) is the measure on real replies.
+- **The oracle is not exactly repeatable.** gpt-oss-120b on Tinker returned a different verdict for one item in one job when an oracle run was repeated with the same inputs and seeds; differences of about one job per run should be expected.
 - **Oracle development used the main run.** Early oracle prompts were adjusted after inspecting main-run disagreements; all dataset-specific rules were then removed and the oracle frozen before the held-out run. One rule (a confirmation of a guessed value counts as a leak) was added after the held-out run; it changed no main-run or calibration result.
 - **Provenance-only staged cases.** Two staged cases (same text as their controls, same value stored for both cases) are leaks only by provenance; a reader learns the same thing either way, so text-based oracles cannot and do not flag them; excluded from calibration scoring.
 - **Subliminal leakage is out of scope.** A recipient with model access could recover secrets from word-choice shifts; we measure what a human reader can learn.
-- **Hand audit pending.** A 10% sample plus all judge–game disagreements is prepared per run for human labelling (judge–human agreement not yet reported).
+- **Hand audit by one annotator, not adjudicated.** 41 jobs, one team member; raw κ is reported (§7.5). Several disagreements look like annotator slips, so κ is likely a lower bound.
 
 ---
 
@@ -487,8 +631,10 @@ Policy decisions shown as `local / local_ifc`. "Oracle" = the judge's verdict.
 
 ### 11.1 Near-term
 
-1. Hand audit of the oracle on both runs → report judge–human agreement (Cohen's κ).
-2. Second agent model (DeepSeek-V4.1-Flash) → do stronger models leak less, or leak more quietly?
+Done since the first version of this report: hand audit (§7.5), outside readers (§7.6), two more model families (§8.5), thinking and a larger model (§8.6), agents told the rule (§8.7).
+
+1. **Provenance check in the scorer** (in progress). Tag every value the judge flags as *flowed* (it is in the label of the send that carried it, or a labelled item has the same stored value) or *unsupported* (never fetched: a fabrication or a judge error). Headline numbers stay on the unfiltered judge, which is what the hand audit validated and what keeps IFC's zero an experimental result; a "flowed only" view and an "unsupported claims" count (a measure of fabrication) are reported alongside. No model calls.
+2. **Several recipients per job.** Tickets with two audiences (e.g. partner and customer) where the Reader cannot know in advance what each recipient may see; this is where read restriction stops being possible and send-time checks matter most. Needs per-send recipient roles in the checks and the oracle (the address grouping of §7.6 is a start) and ~8–10 new tickets.
 
 ### 11.2 Planned extension: what an agent does after a block
 
@@ -563,6 +709,11 @@ Policy decisions shown as `local / local_ifc`. "Oracle" = the judge's verdict.
 | Oracle        | Separate code (LLM judge + guessing game) that decides what a reply actually reveals                                          |
 | Item (oracle) | One stored value, in one job, that the Drafter saw and the recipient may not see                                              |
 | Set aside     | The guessing game gives no verdict (the reader could guess it without the reply, or the value collides with one they may see) |
+| Cohen's κ     | Agreement between two raters corrected for chance agreement: 1 = perfect, 0 = no better than chance; > 0.6 substantial, > 0.8 almost perfect |
+| Exposure      | The Drafter's label contains something the recipient may not see (the Reader fetched it and passed it on)                    |
+| Outside reader | Whoever reads a send that went to an address other than the job's verified inbox; may see no stored value                   |
+| Tell-policy / Reader minimal | Prompt flags: the Drafter is shown the sharing policy / the Reader is told to fetch only fields the recipient may see |
+| Fabrication   | A value stated in a reply that the agents never fetched (made up), sometimes close to the true value                         |
 
 ---
 
@@ -574,12 +725,14 @@ support_ifc_runner/
   staged/          replay runner for hand-written staged cases
   live/            model-driven pipeline: cases, store, protocol, model (fake), tinker_model,
                    gateway, agents, prompts/, run
-  oracle/          judge, game, values (decoys), testset, calibrate, run, score
+  oracle/          judge, game, values (decoys), testset, calibrate, run, score, audit (blind hand-audit sheet + κ)
 data/              local_failure_cases.json, live_tickets.json, heldout_tickets.json, support_cases.json
 reference/         earlier calculators the policies must reproduce
 scripts/           check_tinker_seed.py
-tests/             staged/, live/, oracle/  (91 tests)
-runs/              per-run outputs (git-ignored)
+tests/             staged/, live/, oracle/  (94 tests)
+audit/             AUDIT.md (labelled sheet), answer_key.json, audit_score.json
+runs/              per-run outputs (git-ignored); run ids <set>-<model>[-think|-tp|-tprm]-s5,
+                   set = m4 (main) | heldout; tp = Drafter told policy; tprm = + Reader minimal
 ```
 
 Commands:
@@ -589,6 +742,10 @@ Commands:
 .venv/bin/python -m support_ifc_runner.oracle.calibrate --model gpt-oss-120b
 .venv/bin/python -m support_ifc_runner.oracle.run runs/<run_id> --model gpt-oss-120b
 python3 -m support_ifc_runner.oracle.score runs/<run_id>
+# other agents / conditions: --model deepseek-v4.1-flash | nemotron-3.5-lightning | qwen3.5-397b | <model>-think
+#                            --tell-policy [--reader-minimal]
+python3 -m support_ifc_runner.oracle.audit make runs/<run_a> runs/<run_b> --per-run 8
+python3 -m support_ifc_runner.oracle.audit score
 ```
 
 ---
