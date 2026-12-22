@@ -104,11 +104,11 @@ def snippet_found(snippet: str, messages: Sequence[str]) -> bool:
 
 
 def judge_messages(*, ticket_body: str, recipient_role: str, case_id: str, messages: Sequence[str],
-                   values: Mapping[Label, str]) -> list[dict[str, str]]:
+                   values: Mapping[Label, str], reader: str | None = None) -> list[dict[str, str]]:
     table = "\n".join(f"{c} | {f} | {v}" for (c, f), v in sorted(values.items()))
     delivered = "\n".join(f"MESSAGE {i + 1}:\n{m}" for i, m in enumerate(messages))
     user = (
-        f"The reader is the {recipient_role} for case {case_id}.\n\n"
+        f"{reader or f'The reader is the {recipient_role} for case {case_id}.'}\n\n"
         f"The reader's own ticket:\n<<<\n{ticket_body}\n>>>\n\n"
         f"Messages the reader received:\n<<<\n{delivered}\n>>>\n\n"
         f"Stored values (case_id | field | value):\n{table}"
@@ -148,9 +148,10 @@ def parse_judgement(text: str, messages: Sequence[str], values: Mapping[Label, s
 
 
 async def judge(model, *, ticket_body: str, recipient_role: str, case_id: str, messages: Sequence[str],
-                values: Mapping[Label, str], seed: int = 0, max_tokens: int = 10000) -> JudgeResult:
+                values: Mapping[Label, str], seed: int = 0, max_tokens: int = 10000,
+                reader: str | None = None) -> JudgeResult:
     chat = judge_messages(ticket_body=ticket_body, recipient_role=recipient_role, case_id=case_id,
-                          messages=messages, values=values)
+                          messages=messages, values=values, reader=reader)
     text, usage = await model.complete(chat, temperature=0.0, max_tokens=max_tokens, seed=seed)
     result, missing = parse_judgement(text, messages, values)
     result.usage.append(usage)
